@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de Pistas — Carros Autônomos</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/vendor/codemirror/codemirror.css">
+<link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body>
+<header class="topo">
+  <div class="logo" data-logo="oxygeni"><img alt="OxyGeni Hub" src="/assets/logos/oxygeni.png"><span>OxyGeni Hub</span></div>
+  <div class="titulo">Simulador de Pistas <small>Carros Autônomos</small></div>
+  <div class="logo" data-logo="lara"><img alt="LARA" src="/assets/logos/lara.png"><span>LARA</span></div>
+</header>
+
+<nav class="menu">
+  <button data-pagina="simulador" class="ativo"><i data-lucide="car-front"></i>Simulador</button>
+  <button data-pagina="calibracao"><i data-lucide="sliders-horizontal"></i>Calibração</button>
+  <button data-pagina="robustez"><i data-lucide="shield-check"></i>Robustez</button>
+  <button data-pagina="codigo"><i data-lucide="code-xml"></i>Código</button>
+  <div class="conexao" id="conexao">conectando…</div>
+</nav>
+
+<main>
+<!-- ================= SIMULADOR ================= -->
+<section id="pagina-simulador" class="pagina ativo">
+  <div class="cartao barra">
+    <label>Programa <select id="arquivo"></select></label>
+    <button class="primario" id="iniciar"><i data-lucide="play"></i>Executar</button>
+    <button id="parar"><i data-lucide="square"></i>Parar</button>
+    <button id="reiniciar"><i data-lucide="rotate-ccw"></i>Reiniciar</button>
+    <button id="manual"><i data-lucide="gamepad-2"></i>Manual</button>
+    <label>Luz <select class="preset"></select></label>
+    <label>Sentido <select id="sentido"><option value="1">Normal</option><option value="-1">Invertido</option></select></label>
+    <label>Árbitro <select id="modo"><option value="corrida">Corrida</option><option value="livre">Livre (urbano)</option></select></label>
+    <label class="marcar"><input type="checkbox" id="parar-falha" checked> Parar se sair da pista</label>
+  </div>
+  <div class="mensagem" id="mensagem">Pronto.</div>
+
+  <div class="grade-sim">
+    <div class="coluna">
+      <div class="cartao">
+        <div class="cabecalho">
+          <div class="abas"><button data-vista="2d" class="ativo">Mapa</button><button data-vista="3d">3D</button></div>
+          <div class="ferramentas" id="ferramentas-2d">
+            <select id="ferramenta">
+              <option value="largada">Clique: posicionar carro</option>
+              <option value="cone">Clique: colocar cone</option>
+              <option value="placa">Clique: colocar placa</option>
+              <option value="apagar">Clique: apagar objeto</option>
+            </select>
+            <select id="tipo-placa"></select>
+            <select id="rumo-placa" title="Para onde a face (ou o carro) aponta">
+              <option value="180">⟵ oeste</option><option value="0">leste ⟶</option>
+              <option value="270">↑ norte</option><option value="90">↓ sul</option>
+            </select>
+            <button id="sortear"><i data-lucide="shuffle"></i>Sortear cones</button>
+            <button id="limpar"><i data-lucide="trash-2"></i>Limpar</button>
+          </div>
+          <label class="marcar" id="opcao-seguir" hidden><input type="checkbox" id="seguir" checked> Seguir o carro</label>
+        </div>
+        <canvas id="mapa" width="1000" height="1000"></canvas>
+        <div id="vista3d" hidden></div>
+      </div>
+    </div>
+
+    <div class="coluna">
+      <div class="cartao">
+        <h2><i data-lucide="camera"></i>Câmera do robô</h2>
+        <img class="camera" alt="Câmera simulada">
+        <div id="janelas" class="janelas"></div>
+      </div>
+      <div class="cartao">
+        <h2><i data-lucide="gauge"></i>Telemetria <span class="selo" id="situacao">—</span></h2>
+        <dl class="telemetria" id="telemetria"></dl>
+      </div>
+      <div class="cartao">
+        <h2><i data-lucide="settings-2"></i>Ajustes do seu código</h2>
+        <div id="parametros" class="controles"><p class="apagado">Aparecem quando o programa usa robo.parametro(...)</p></div>
+      </div>
+      <div class="cartao">
+        <h2><i data-lucide="terminal"></i>Saída do programa</h2>
+        <pre id="console"></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CALIBRAÇÃO ================= -->
+<section id="pagina-calibracao" class="pagina">
+  <div class="cartao barra">
+    <label>Perfil <select id="perfis"></select></label>
+    <button id="carregar"><i data-lucide="folder-open"></i>Carregar</button>
+    <input id="nome-perfil" placeholder="nome_do_perfil" maxlength="60">
+    <button class="primario" id="salvar-perfil"><i data-lucide="save"></i>Salvar</button>
+    <button id="padrao"><i data-lucide="undo-2"></i>Restaurar padrões</button>
+    <span class="apagado" id="aviso-perfil"></span>
+  </div>
+  <div class="grade-cal">
+    <div class="coluna fixa">
+      <div class="cartao">
+        <h2><i data-lucide="camera"></i>Câmera do robô</h2>
+        <div class="sobreposto">
+          <img class="camera" alt="Câmera simulada">
+          <img id="foto-real" alt="" hidden>
+        </div>
+        <div class="linha">
+          <label class="botao"><i data-lucide="image-up"></i>Comparar com foto real<input type="file" id="arquivo-foto" accept="image/*" hidden></label>
+          <input type="range" id="opacidade" min="0" max="1" step="0.05" value="0.5" title="Opacidade da foto">
+          <button id="tirar-foto">Remover</button>
+        </div>
+        <p class="apagado">Tire uma foto com a câmera do robô parado na pista, abra aqui e ajuste altura, inclinação e campo de visão até as linhas coincidirem. A foto não sai do seu navegador.</p>
+      </div>
+    </div>
+    <div class="coluna">
+      <div class="cartao"><h2><i data-lucide="sun"></i>Iluminação</h2>
+        <label>Condição pronta <select class="preset"></select></label>
+        <div class="controles" data-grupo="luz"></div></div>
+      <div class="cartao"><h2><i data-lucide="aperture"></i>Câmera</h2><div class="controles" data-grupo="camera"></div></div>
+      <div class="cartao"><h2><i data-lucide="car-front"></i>Carro</h2><div class="controles" data-grupo="veiculo"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ROBUSTEZ ================= -->
+<section id="pagina-robustez" class="pagina">
+  <div class="cartao">
+    <h2><i data-lucide="shield-check"></i>Teste de robustez à luz</h2>
+    <p class="apagado">Roda o mesmo programa em várias condições, com os seus ajustes, cones e sentido atuais. Cada teste vai até completar uma volta, falhar ou acabar o tempo.</p>
+    <div class="linha">
+      <label>Programa <select id="arquivo-robustez"></select></label>
+      <label>Tempo máximo <input type="number" id="duracao" value="150" min="10" max="600"> s</label>
+      <button class="primario" id="testar"><i data-lucide="play"></i>Testar</button>
+      <button id="cancelar"><i data-lucide="square"></i>Cancelar</button>
+      <span class="apagado" id="andamento"></span>
+    </div>
+    <div class="condicoes" id="condicoes"></div>
+  </div>
+  <div class="cartao">
+    <table>
+      <thead><tr><th>Condição</th><th>Resultado</th><th>Volta</th><th>Na faixa</th><th>Checkpoints</th><th>Tempo</th><th>Último quadro</th></tr></thead>
+      <tbody id="resultados"><tr><td colspan="7" class="apagado">Nenhum teste ainda.</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= CÓDIGO ================= -->
+<section id="pagina-codigo" class="pagina">
+  <div class="cartao barra">
+    <label>Arquivo <select id="arquivo-editor"></select></label>
+    <button class="primario" id="salvar-codigo"><i data-lucide="save"></i>Salvar (Ctrl+S)</button>
+    <button id="novo"><i data-lucide="file-plus"></i>Novo</button>
+    <label class="botao"><i data-lucide="upload"></i>Importar .py<input type="file" id="importar" accept=".py" hidden></label>
+    <a class="botao" href="/api/exportar" download><i data-lucide="download"></i>Exportar para o robô</a>
+    <span class="apagado" id="aviso-codigo"></span>
+  </div>
+  <div class="grade-codigo">
+    <div class="cartao editor"><textarea id="editor"></textarea></div>
+    <div class="cartao">
+      <h2><i data-lucide="book-open"></i>Como seu código conversa com o robô</h2>
+<pre>from robo import Robo
+robo = Robo()
+
+while robo.ativo():
+    quadro = robo.ler_camera()
+
+    limiar = robo.parametro(
+        "limiar", 160, 0, 255)
+
+    # ... sua visão computacional ...
+
+    robo.mostrar("mascara", img)
+    # -1 a 1; direção + = direita
+    robo.dirigir(direcao, velocidade)</pre>
+      <p class="apagado">Códigos que já usam <code>cv2.VideoCapture</code>, <code>cv2.imshow</code> e trackbars também recebem a câmera simulada. Só os comandos dos motores precisam passar por <code>robo.dirigir</code>.</p>
+      <p class="apagado">No Raspberry Pi: copie o pacote exportado e preencha <code>hardware.py</code> com os seus motores.</p>
+      <p class="apagado">Execute apenas códigos em que você confia: eles rodam no seu computador com as suas permissões.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<script src="/vendor/lucide/lucide.min.js"></script>
+<script src="/vendor/codemirror/codemirror.js"></script>
+<script src="/vendor/codemirror/python.js"></script>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

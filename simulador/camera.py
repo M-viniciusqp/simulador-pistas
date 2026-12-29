@@ -1,0 +1,64 @@
+"""Câmera virtual (modelo pinhole) presa ao carro."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from .config import ConfigCamera
+
+
+class Projecao:
+    """Projeta pontos 3D (x, y do mapa; z para cima) para pixels da câmera."""
+
+    def __init__(self, cfg: ConfigCamera, x: float, y: float, rumo: float, escala_px: int = 1):
+        self.largura = cfg.largura_px * escala_px
+        self.altura = cfg.altura_px * escala_px
+        self.fx = self.fy = (self.largura / 2) / math.tan(math.radians(cfg.campo_visao) / 2)
+        self.cx, self.cy = (self.largura - 1) / 2, (self.altura - 1) / 2
+        self.inclinacao = math.radians(cfg.inclinacao)
+        self.rumo = rumo
+        cr, sr = math.cos(rumo), math.sin(rumo)
+        cp, sp = math.cos(self.inclinacao), math.sin(self.inclinacao)
+        self.frente = np.array([cp * cr, cp * sr, -sp])
+        self.direita = np.array([-sr, cr, 0.0])
+        self.baixo = np.array([-sp * cr, -sp * sr, -cp])
+        self.posicao = np.array([
+            x + cr * cfg.avanco - sr * cfg.lateral,
+            y + sr * cfg.avanco + cr * cfg.lateral,
+            cfg.altura,
+        ])
+        self.R = np.vstack([self.direita, self.baixo, self.frente])
+        self.K = np.array([[self.fx, 0, self.cx], [0, self.fy, self.cy], [0, 0, 1.0]])
+
+    def para_camera(self, pontos: np.ndarray) -> np.ndarray:
+        return (np.atleast_2d(pontos) - self.posicao) @ self.R.T
+
+    def projetar(self, pontos: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Devolve (pixels Nx2, profundidade N)."""
+        pc = self.para_camera(pontos)
+        z = pc[:, 2]
+        seguro = np.where(np.abs(z) < 1e-6, 1e-6, z)
+        uv = np.column_stack([self.fx * pc[:, 0] / seguro + self.cx,
+                              self.fy * pc[:, 1] / seguro + self.cy])
+        return uv, z
+
+    def homografia_textura(self, escala: float) -> np.ndarray:
+        """Matriz que leva pixels da textura (plano do chão) para pixels da câmera."""
+        t = -self.R @ self.posicao
+        h = self.K @ np.column_stack([self.R[:, 0], self.R[:, 1], t])
+        return h @ np.diag([escala, escala, 1.0])
+
+    def linha_horizonte(self) -> float:
+        return self.cy - self.fy * math.tan(self.inclinacao)
+
+    def raios(self, colunas: int, linhas: int) -> np.ndarray:
+        """Direções no mundo para uma grade de pixels (linhas x colunas x 3)."""
+        u = np.linspace(0, self.largura - 1, colunas)
+        v = np.linspace(0, self.altura - 1, linhas)
+        a = (u - self.cx) / self.fx
+        b = (v - self.cy) / self.fy
+        return (self.frente[None, None, :]
+                + a[None, :, None] * self.direita[None, None, :]
+                + b[:, None, None] * self.baixo[None, None, :])

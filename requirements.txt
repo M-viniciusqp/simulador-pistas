@@ -1,0 +1,5 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+numpy>=2.0,<3
+# OpenCV 4.x: mesma linha normalmente usada no Raspberry Pi
+opencv-python>=4.10,<5
