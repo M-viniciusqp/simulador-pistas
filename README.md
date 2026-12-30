@@ -33,7 +33,9 @@ Sem banco de dados, o que você mudar fica só **naquele navegador**. Para apare
 
 É um espaço único, sem login: **quem abrir o site vê, importa, muda e apaga os mesmos carros e programas**.
 Passe o link só para quem pode mexer. As mudanças dos outros aparecem ao abrir o site ou apertar F5;
-se duas pessoas mudarem o mesmo arquivo, vale a última. Cada arquivo pode ter até 30 MB.
+se duas pessoas mudarem o mesmo arquivo, vale a última. Cada arquivo pode ter até 30 MB, e tudo junto até uns 150 MB.
+Pode ser um projeto Supabase que já tem outro sistema (tudo do simulador começa com `simulador_`); nesse caso, a chave
+desse projeto fica visível no site, então confira antes em **Advisors → Security Advisor** se as tabelas estão protegidas.
 No plano gratuito, o Supabase pausa o projeto após uma semana sem uso (reative no site deles).
 
 Para testar o site no computador antes de publicar: `node ferramentas/montar_site.mjs` monta a pasta `publico/`

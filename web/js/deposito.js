@@ -68,9 +68,9 @@ function situacao(problema) {
 
 /** Traz do banco o que mudou desde a última vez. Na dúvida, vale o que está no banco. */
 async function baixar() {
-  for (const r of await chamar('listar_arquivos', {})) {
+  for (const r of await chamar('simulador_listar', {})) {
     if ((await pegar(r.caminho))?.base === r.versao) continue;     // já tenho (ou mudei a partir dela)
-    const texto = r.apagado ? null : await chamar('ler_arquivo', { nome: r.caminho });
+    const texto = r.apagado ? null : await chamar('simulador_ler', { nome: r.caminho });
     await escrever(r.caminho, { dados: texto === null ? null : paraBytes(texto), base: r.versao, pendente: false });
   }
 }
@@ -80,7 +80,7 @@ async function enviar() {
   for (const [caminho, v] of await ler()) {          // um por vez: os modelos 3D são grandes
     if (!v.pendente || SO_DESTE_APARELHO.has(caminho)) continue;
     try {
-      const base = await chamar('salvar_arquivo', { nome: caminho, dados: v.dados == null ? null : paraTexto(v.dados) });
+      const base = await chamar('simulador_salvar', { nome: caminho, dados: v.dados == null ? null : paraTexto(v.dados) });
       await escrever(caminho, { dados: v.dados, base, pendente: false });
     } catch (e) {
       falhou = true;
