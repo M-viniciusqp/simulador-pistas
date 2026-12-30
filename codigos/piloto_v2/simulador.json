@@ -1,0 +1,47 @@
+{
+  "descricao": "Estrutura nova para comparar: vista de cima em metros, modelo das 3 linhas e desvio sem parar.",
+  "principal": "Main.py",
+  "argumentos": ["--ver"],
+  "cameras": { "pista": 0 },
+  "gpio": {
+    "motores": [
+      { "pwm": "ENA_A", "frente": "IN1_A", "tras": "IN2_A" },
+      { "pwm": "ENA_B", "frente": "IN3_B", "tras": "IN4_B" }
+    ],
+    "servo": { "pino": "SERVO_PIN", "centro": "SERVO_CENTRO", "esquerda": "SERVO_MAX_ESQ", "direita": "SERVO_MAX_DIR" }
+  },
+  "medidas": {
+    "CAM_ALTURA": "camera.altura",
+    "CAM_INCLINACAO": "camera.inclinacao",
+    "CAM_CAMPO_VISAO": "camera.campo_visao",
+    "CAM_AVANCO": "camera.avanco",
+    "CAM_LATERAL": "camera.lateral",
+    "CAM_GIRO": "camera.giro",
+    "ENTRE_EIXOS": "veiculo.entre_eixos",
+    "LARGURA_CARRO": "veiculo.largura",
+    "ANGULO_RODA_MAX": "veiculo.angulo_max",
+    "VEL_MAX_M_S": "veiculo.velocidade_max",
+    "ZONA_MORTA": "veiculo.zona_morta",
+    "ATRASO_MS": "veiculo.atraso_ms",
+    "LARGURA_CONE": "cone.largura"
+  },
+  "ajustes": {
+    "modulo": "config",
+    "lista": [
+      ["VELOCIDADE_BASE", 0.2, 1.0],
+      ["VELOCIDADE_MINIMA", 0.2, 1.0],
+      ["VELOCIDADE_CONE", 0.2, 1.0],
+      ["MIRA_POR_VELOCIDADE", 0.0, 0.6],
+      ["MIRA", 0.35, 1.0],
+      ["GANHO_DIRECAO", 0.5, 2.5],
+      ["POSICAO_NA_FAIXA", -0.06, 0.04],
+      ["CONTRASTE_MIN", 4, 60],
+      ["CONTRASTE_FATOR", 0.15, 0.85],
+      ["SATURACAO_MAX", 30, 255],
+      ["CONE_SATURACAO_MIN", 40, 220],
+      ["CONE_VALOR_MIN", 10, 160],
+      ["CONE_MARGEM", 0.0, 0.15],
+      ["CONE_ANTECIPA", 0.5, 1.6]
+    ]
+  }
+}

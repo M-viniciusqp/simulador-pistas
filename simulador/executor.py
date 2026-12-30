@@ -2,23 +2,30 @@
 
 from __future__ import annotations
 
+import math
 import multiprocessing as mp
+import statistics
 import time
-from pathlib import Path
+from collections import deque
 from typing import Callable
 
-from . import agente
+from . import agente, medir_placa
 from .mundo import Mundo
+from .projetos import Programa
 
 TEMPO_LIMITE_INICIO = 60.0   # s para o código pedir o primeiro quadro
 TEMPO_LIMITE_QUADRO = 10.0   # s entre um pedido e outro
 
 
 class Executor:
-    def __init__(self, script: Path, parametros: dict):
+    def __init__(self, programa: Programa, parametros: dict, portas: tuple[int, ...] = (), com_cone: bool = True,
+                 um_nucleo: bool = False, medidas: dict | None = None):
         ctx = mp.get_context("spawn")
         self.conn, filho = ctx.Pipe()
-        self.processo = ctx.Process(target=agente.main, args=(filho, str(script), dict(parametros)), daemon=True)
+        self.processo = ctx.Process(
+            target=agente.main, daemon=True,
+            args=(filho, str(programa.script), dict(parametros), programa.manifesto, programa.nome, tuple(portas),
+                  com_cone, um_nucleo, medidas))
         self.processo.start()
         filho.close()
 
@@ -48,7 +55,8 @@ class Executor:
 class Condutor:
     """Executa uma corrida: atende o código do robô até ele terminar, falhar ou ser parado.
 
-    ao_quadro(frame) é chamado a cada quadro simulado; se devolver False, a corrida para.
+    ao_quadro(pista, outras) é chamado a cada passo (outras: {"cone": img, "port4": img});
+    se devolver False, a corrida para.
     """
 
     def __init__(self, mundo: Mundo, executor: Executor,
@@ -61,10 +69,40 @@ class Condutor:
         self.cancelado = cancelado
         self.desenhar_no_sono = desenhar_no_sono
         self.processamento_ms = 0.0
+        self.quadros_por_segundo = 0.0
+        self._bancada_ms = 0.0                  # o teste de velocidade neste PC
+        self._gastos: deque = deque(maxlen=9)   # últimos tempos do programa no PC
+
+    def _quadro_na_placa(self, gasto: float, dt: float, anterior: tuple, comando: tuple) -> float:
+        """Faz o mundo andar o tempo que a placa levaria; devolve o intervalo entre quadros.
+
+        Enquanto o programa "pensa", vale o comando antigo. A próxima foto só é
+        pega no quadro da câmera seguinte ao fim do processamento.
+        """
+        mundo = self.mundo
+        self._gastos.append(gasto)
+        lentidao = mundo.perfil.veiculo.placa_ms / self._bancada_ms
+        pensando = min(statistics.median(self._gastos) * lentidao, 2.0)
+        ciclo = max(1, math.ceil(pensando / dt - 1e-6)) * dt
+        self.processamento_ms = pensando * 1000
+        if pensando > 1e-4:
+            mundo.avancar(pensando, *anterior)
+        if ciclo - pensando > 1e-4 and not mundo.fim:
+            mundo.avancar(ciclo - pensando, *comando)
+        return ciclo
+
+    def _resposta(self) -> tuple:
+        return dict(self.mundo.perfil.parametros), self.mundo.tempo
 
     def rodar(self) -> str:
         mundo = self.mundo
+        if not mundo.perfil.camera.ativa:
+            return "o carro está sem a câmera da pista (Garagem → Câmeras)"
         primeiro = True
+        passo = 0
+        anterior = (0.0, 0.0, False)
+        if mundo.perfil.veiculo.placa_ms > 0:
+            self._bancada_ms = medir_placa.medir(15)
         enviado_em = time.perf_counter()
         limite = TEMPO_LIMITE_INICIO
         while not self.cancelado():
@@ -76,29 +114,43 @@ class Condutor:
             tipo = msg[0]
             dt = 1.0 / mundo.perfil.camera.fps
             if tipo == "camera":
+                comando, cameras = msg[1], msg[2]
+                intervalo = dt
                 if not primeiro:
-                    self.processamento_ms = (time.perf_counter() - enviado_em) * 1000
-                    mundo.avancar(dt, *msg[1])
-                primeiro = False
-                if mundo.falha:
-                    return mundo.falha
-                quadro = mundo.renderizar()
-                if self.ao_quadro(quadro) is False:
+                    if self._bancada_ms:
+                        intervalo = self._quadro_na_placa(msg[3], dt, anterior, comando)
+                    else:
+                        self.processamento_ms = (time.perf_counter() - enviado_em) * 1000
+                        mundo.avancar(dt, *comando)
+                    self.quadros_por_segundo = 1.0 / intervalo
+                primeiro, anterior = False, comando
+                if mundo.fim:
+                    return mundo.fim
+                quadro = mundo.renderizar("pista", _tamanho(cameras.get("pista")))
+                outras = {}
+                for qual, tamanho in cameras.items():
+                    a_cada = max(1, round(1.0 / intervalo / mundo.camera(qual).fps))
+                    if qual != "pista" and passo % a_cada == 0:
+                        outras[qual] = mundo.renderizar(qual, _tamanho(tamanho))
+                passo += 1
+                if self.ao_quadro(quadro, outras) is False:
                     return "encerrado"
-                self.executor.enviar(("quadro", quadro, dict(mundo.perfil.parametros), mundo.tempo))
+                self.executor.enviar(("quadro", quadro, outras, *self._resposta()))
+            elif tipo == "foto":
+                self.executor.enviar(("foto", mundo.renderizar(msg[1], _tamanho(msg[2])), *self._resposta()))
             elif tipo == "dormir":
                 restante, comando = msg[1], msg[2]
                 while restante > 1e-6 and not self.cancelado():
-                    passo = min(dt, restante)
-                    mundo.avancar(passo, *comando)
-                    restante -= passo
-                    if mundo.falha:
-                        return mundo.falha
+                    trecho = min(dt, restante)
+                    mundo.avancar(trecho, *comando)
+                    restante -= trecho
+                    if mundo.fim:
+                        return mundo.fim
                     quadro = mundo.renderizar() if self.desenhar_no_sono else None
-                    if self.ao_quadro(quadro) is False:
+                    if self.ao_quadro(quadro, {}) is False:
                         return "encerrado"
                 primeiro = False
-                self.executor.enviar(("acordar", dict(mundo.perfil.parametros), mundo.tempo))
+                self.executor.enviar(("acordar", *self._resposta()))
             elif tipo == "fim":
                 return "o código terminou"
             elif tipo == "erro":
@@ -110,3 +162,7 @@ class Condutor:
             enviado_em = time.perf_counter()
             limite = TEMPO_LIMITE_QUADRO
         return "parado pelo usuário"
+
+
+def _tamanho(t):
+    return tuple(t) if t and t[0] else None

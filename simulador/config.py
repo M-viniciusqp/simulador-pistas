@@ -19,16 +19,18 @@ NOME_SEGURO = re.compile(r"^[A-Za-z0-9_\-]{1,60}$")
 @dataclass
 class ConfigVeiculo:
     comprimento: float = 0.30      # m
-    largura: float = 0.22          # m (por fora das rodas)
-    entre_eixos: float = 0.19      # m
-    bitola: float = 0.18           # m (centro a centro das rodas)
+    largura: float = 0.20          # m (por fora das rodas)
+    entre_eixos: float = 0.20      # m
+    bitola: float = 0.17           # m (centro a centro das rodas)
     velocidade_max: float = 0.8    # m/s com velocidade = 1.0
     angulo_max: float = 30.0       # graus de esterço com direção = 1.0
     tempo_motor: float = 0.15      # s (inércia do motor)
     velocidade_servo: float = 250  # graus/s
     desvio_servo: float = 0.0      # graus (servo desalinhado)
-    zona_morta: float = 0.12       # abaixo disso o motor não gira
-    atraso_ms: float = 60.0        # atraso entre foto e comando (processamento)
+    zona_morta: float = 0.20       # abaixo disso o motor não gira
+    atraso_ms: float = 60.0        # atraso da câmera e dos motores (fora o programa)
+    placa: int = 0                 # qual placa (só o nome na tela); 0 = sem limite
+    placa_ms: float = 0.0          # resultado do medir_placa.py nela; 0 = sem limite
 
 
 @dataclass
@@ -38,9 +40,53 @@ class ConfigCamera:
     campo_visao: float = 70.0  # graus na horizontal
     avanco: float = 0.03       # m à frente do eixo traseiro
     lateral: float = 0.0       # m (positivo = para a direita)
+    giro: float = 0.0          # graus: virada para o lado (positivo = para a direita)
     largura_px: int = 640
     altura_px: int = 480
     fps: int = 20
+    ativa: bool = True         # False = o carro não tem essa câmera (usado na de cone)
+
+
+def camera_de_cone() -> "ConfigCamera":
+    """Segunda câmera: mais baixa e quase reta, só para enxergar cones."""
+    return ConfigCamera(altura=0.18, inclinacao=8.0, campo_visao=65.0, avanco=0.12,
+                        largura_px=320, altura_px=240, fps=10)
+
+
+@dataclass
+class CameraExtra(ConfigCamera):
+    """Câmera a mais no carro: o programa a abre com cv2.VideoCapture(porta)."""
+    porta: int = 4
+    nome: str = "Câmera extra"
+    largura_px: int = 320
+    altura_px: int = 240
+    fps: int = 10
+
+
+MAX_EXTRAS = 4
+
+
+def _extras(lista) -> list["CameraExtra"]:
+    extras: list[CameraExtra] = []
+    for dados in lista[:MAX_EXTRAS]:
+        camera = CameraExtra()
+        _aplicar(camera, "camera", dados, ignorar={"porta", "nome"})
+        usadas = {c.porta for c in extras}
+        porta = min(max(int(dados.get("porta", 4)), 1), 20)
+        while porta in usadas:
+            porta = porta % 20 + 1
+        camera.porta = porta
+        camera.nome = str(dados.get("nome", camera.nome)).strip()[:40] or "Câmera extra"
+        extras.append(camera)
+    return extras
+
+
+@dataclass
+class ConfigCone:
+    largura: float = 0.12      # m, base redonda no chão (a parte quadrada foi cortada)
+    altura: float = 0.23       # m
+    matiz: float = 4.0         # graus de cor: 0 vermelho ... 30 laranja
+    faixa_branca: bool = False
 
 
 @dataclass
@@ -83,11 +129,15 @@ LIMITES: dict[str, dict[str, tuple[float, float]]] = {
         "bitola": (0.08, 0.35), "velocidade_max": (0.1, 3.0), "angulo_max": (10, 50),
         "tempo_motor": (0.0, 1.0), "velocidade_servo": (50, 1000), "desvio_servo": (-10, 10),
         "zona_morta": (0.0, 0.5), "atraso_ms": (0, 500),
+        "placa": (0, 20), "placa_ms": (0, 2000),
     },
     "camera": {
         "altura": (0.08, 0.45), "inclinacao": (5, 70), "campo_visao": (40, 120),
-        "avanco": (-0.10, 0.40), "lateral": (-0.15, 0.15), "largura_px": (160, 1280),
+        "avanco": (-0.10, 0.40), "lateral": (-0.15, 0.15), "giro": (-180, 180), "ativa": (0, 1), "largura_px": (160, 1280),
         "altura_px": (120, 960), "fps": (5, 60),
+    },
+    "cone": {
+        "largura": (0.04, 0.25), "altura": (0.06, 0.40), "matiz": (0, 40), "faixa_branca": (0, 1),
     },
     "luz": {
         "brilho": (0.2, 2.0), "contraste": (0.4, 1.8), "temperatura": (-1, 1), "reflexos": (0, 1),
@@ -97,9 +147,13 @@ LIMITES: dict[str, dict[str, tuple[float, float]]] = {
 }
 
 
-def _aplicar(obj, grupo: str, valores: dict) -> None:
+LIMITES["camera_cone"] = LIMITES["camera"]
+GRUPOS = ("veiculo", "camera", "camera_cone", "cone", "luz")
+
+
+def _aplicar(obj, grupo: str, valores: dict, ignorar: set[str] = frozenset()) -> None:
     for campo in fields(obj):
-        if campo.name not in valores:
+        if campo.name not in valores or campo.name in ignorar:
             continue
         atual = getattr(obj, campo.name)
         minimo, maximo = LIMITES[grupo][campo.name]
@@ -114,16 +168,21 @@ def _aplicar(obj, grupo: str, valores: dict) -> None:
 class Perfil:
     veiculo: ConfigVeiculo = field(default_factory=ConfigVeiculo)
     camera: ConfigCamera = field(default_factory=ConfigCamera)
+    camera_cone: ConfigCamera = field(default_factory=camera_de_cone)
+    extras: list[CameraExtra] = field(default_factory=list)
+    cone: ConfigCone = field(default_factory=ConfigCone)
     luz: ConfigLuz = field(default_factory=ConfigLuz)
     parametros: dict[str, float] = field(default_factory=dict)
 
     def atualizar(self, dados: dict) -> None:
-        for grupo in ("veiculo", "camera", "luz"):
+        for grupo in GRUPOS:
             if isinstance(dados.get(grupo), dict):
                 _aplicar(getattr(self, grupo), grupo, dados[grupo])
+        if isinstance(dados.get("extras"), list):
+            self.extras = _extras([d for d in dados["extras"] if isinstance(d, dict)])
         if isinstance(dados.get("parametros"), dict):
             for nome, valor in dados["parametros"].items():
-                self.parametros[str(nome)[:60]] = float(valor)
+                self.parametros[str(nome)[:120]] = float(valor)
 
     def para_dict(self) -> dict:
         return asdict(self)

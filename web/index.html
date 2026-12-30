@@ -16,9 +16,11 @@
 </header>
 
 <nav class="menu">
-  <button data-pagina="simulador" class="ativo"><i data-lucide="car-front"></i>Simulador</button>
+  <button data-pagina="simulador" class="ativo"><i data-lucide="car-front"></i>Teste livre</button>
+  <button data-pagina="prova"><i data-lucide="flag"></i>Prova valendo</button>
+  <button data-pagina="garagem"><i data-lucide="warehouse"></i>Garagem</button>
   <button data-pagina="calibracao"><i data-lucide="sliders-horizontal"></i>Calibração</button>
-  <button data-pagina="robustez"><i data-lucide="shield-check"></i>Robustez</button>
+  <button data-pagina="comparar"><i data-lucide="trophy"></i>Testar e comparar</button>
   <button data-pagina="codigo"><i data-lucide="code-xml"></i>Código</button>
   <div class="conexao" id="conexao">conectando…</div>
 </nav>
@@ -26,66 +28,271 @@
 <main>
 <!-- ================= SIMULADOR ================= -->
 <section id="pagina-simulador" class="pagina ativo">
-  <div class="cartao barra">
+  <div class="cartao barra so-prova">
+    <label>Programa <select id="arquivo-prova"></select></label>
+    <label>Cones <select id="prova-cones">
+      <option value="0">Sem cones</option><option value="2">2 sorteados</option><option value="4" selected>4 sorteados</option>
+      <option value="6">6 sorteados</option><option value="-1">Os do teste livre</option></select></label>
+    <label>Sentido <select id="prova-sentido"><option value="1">Normal</option><option value="-1">Invertido</option></select></label>
+    <label>Luz <select class="preset"></select></label>
+    <label>Tempo limite (s) <input type="number" id="prova-tempo" value="300" min="10" max="600"></label>
+    <button class="primario" id="largar"><i data-lucide="play"></i>Largar</button>
+    <button id="stop-lider"><i data-lucide="octagon"></i>STOP</button>
+    <button id="nova-serie"><i data-lucide="rotate-ccw"></i>Nova série</button>
+  </div>
+  <div class="cartao barra so-teste">
     <label>Programa <select id="arquivo"></select></label>
     <button class="primario" id="iniciar"><i data-lucide="play"></i>Executar</button>
     <button id="parar"><i data-lucide="square"></i>Parar</button>
     <button id="reiniciar"><i data-lucide="rotate-ccw"></i>Reiniciar</button>
-    <button id="manual"><i data-lucide="gamepad-2"></i>Manual</button>
     <label>Luz <select class="preset"></select></label>
-    <label>Sentido <select id="sentido"><option value="1">Normal</option><option value="-1">Invertido</option></select></label>
-    <label>Árbitro <select id="modo"><option value="corrida">Corrida</option><option value="livre">Livre (urbano)</option></select></label>
-    <label class="marcar"><input type="checkbox" id="parar-falha" checked> Parar se sair da pista</label>
+    <button id="mais-opcoes" aria-expanded="false"><i data-lucide="ellipsis"></i>Mais opções</button>
+    <div class="linha opcoes" id="opcoes" hidden>
+      <button id="manual"><i data-lucide="gamepad-2"></i>Dirigir no teclado</button>
+      <label>Sentido <select id="sentido"><option value="1">Normal</option><option value="-1">Invertido</option></select></label>
+      <label>Árbitro <select id="modo"><option value="corrida">Corrida</option><option value="livre">Livre (urbano)</option></select></label>
+      <label class="marcar"><input type="checkbox" id="parar-falha"> Parar ao sair da pista ou bater</label>
+    </div>
   </div>
   <div class="mensagem" id="mensagem">Pronto.</div>
+
+  <div class="cartao so-prova">
+    <div class="placar">
+      <div><span>Cronômetro</span><strong id="cronometro">00:00,00</strong></div>
+      <div><span>Pontos</span><strong id="prova-pontos">0</strong></div>
+      <div><span>Checkpoints</span><strong id="prova-checkpoints">0/10</strong></div>
+      <div><span>Penalidade</span><strong id="prova-penalidade">+0 s</strong></div>
+      <div class="veredito"><span>Resultado</span><strong id="prova-resultado">Aguardando a largada</strong></div>
+    </div>
+    <table id="tabela-tentativas" hidden>
+      <thead><tr><th>Tentativa</th><th>Programa</th><th>Como acabou</th><th>Tempo</th><th>Checkpoints</th><th>Penalidade</th><th>Pontos</th></tr></thead>
+      <tbody id="tentativas"></tbody>
+    </table>
+    <details data-lembrar="regras">
+      <summary><i data-lucide="book-open"></i>Regras que o árbitro aplica</summary>
+      <ul class="regras">
+        <li>3 tentativas; vale a de maior pontuação.</li>
+        <li>A tentativa acaba na volta completa, no tempo limite, no STOP, ao bater num cone ou ao sair da pista.</li>
+        <li>Saída da pista: uma roda passa para fora da linha da borda. Só encostar na linha não conta.</li>
+        <li>Checkpoint (são 10, contando a chegada) só vale com o carro dentro da faixa da direita. Cada um perdido soma 5% do tempo limite.</li>
+        <li>Pontos = 35 × checkpoints, mais o bônus de tempo quando a volta é completada.</li>
+        <li>Não simulado: peça que cai do carro e a prova urbana.</li>
+      </ul>
+    </details>
+  </div>
 
   <div class="grade-sim">
     <div class="coluna">
       <div class="cartao">
         <div class="cabecalho">
           <div class="abas"><button data-vista="2d" class="ativo">Mapa</button><button data-vista="3d">3D</button></div>
-          <div class="ferramentas" id="ferramentas-2d">
-            <select id="ferramenta">
-              <option value="largada">Clique: posicionar carro</option>
-              <option value="cone">Clique: colocar cone</option>
-              <option value="placa">Clique: colocar placa</option>
-              <option value="apagar">Clique: apagar objeto</option>
-            </select>
-            <select id="tipo-placa"></select>
-            <select id="rumo-placa" title="Para onde a face (ou o carro) aponta">
-              <option value="180">⟵ oeste</option><option value="0">leste ⟶</option>
-              <option value="270">↑ norte</option><option value="90">↓ sul</option>
-            </select>
-            <button id="sortear"><i data-lucide="shuffle"></i>Sortear cones</button>
-            <button id="limpar"><i data-lucide="trash-2"></i>Limpar</button>
+          <div class="ferramentas so-teste" id="ferramentas-2d">
+            <div class="abas" role="toolbar" aria-label="O que o clique faz no mapa">
+              <button data-ferramenta="" class="ativo" title="Selecionar e arrastar (Esc)"><i data-lucide="mouse-pointer-2"></i>Mover</button>
+              <button data-ferramenta="cone"><i data-lucide="triangle"></i>Cone</button>
+              <button data-ferramenta="placa"><i data-lucide="signpost"></i>Placa</button>
+            </div>
+            <button id="desfazer" title="Desfazer (Ctrl+Z)" disabled><i data-lucide="undo-2"></i>Desfazer</button>
+            <button id="sortear" title="Colocar 4 cones em lugares aleatórios"><i data-lucide="shuffle"></i>Sortear</button>
+            <button id="limpar" title="Tirar todos os cones e placas"><i data-lucide="trash-2"></i>Limpar</button>
           </div>
           <label class="marcar" id="opcao-seguir" hidden><input type="checkbox" id="seguir" checked> Seguir o carro</label>
+          <button id="ver-de-tras" hidden>Ver de trás</button>
         </div>
-        <canvas id="mapa" width="1000" height="1000"></canvas>
+        <div class="tipos-placa" id="tipos-placa" hidden></div>
+        <div class="area-mapa">
+          <canvas id="mapa" width="1000" height="1000"></canvas>
+          <div id="selecao" class="selecao" hidden></div>
+        </div>
         <div id="vista3d" hidden></div>
+        <p class="apagado dica so-teste" id="dica"></p>
       </div>
     </div>
 
     <div class="coluna">
       <div class="cartao">
-        <h2><i data-lucide="camera"></i>Câmera do robô</h2>
+        <h2><i data-lucide="camera"></i>Câmera do robô <span class="selo" id="situacao">—</span></h2>
         <img class="camera" alt="Câmera simulada">
+        <dl class="telemetria so-teste" id="telemetria"></dl>
+        <details class="so-teste" data-lembrar="detalhes">
+          <summary>Mais detalhes</summary>
+          <dl class="telemetria" id="telemetria-extra"></dl>
+        </details>
+      </div>
+      <details class="cartao" data-lembrar="imagens">
+        <summary><i data-lucide="images"></i>Outras imagens do robô</summary>
+        <figure class="segunda"><img class="camera-cone" alt="Câmera de cone simulada"><figcaption>Câmera de cone</figcaption></figure>
         <div id="janelas" class="janelas"></div>
-      </div>
-      <div class="cartao">
-        <h2><i data-lucide="gauge"></i>Telemetria <span class="selo" id="situacao">—</span></h2>
-        <dl class="telemetria" id="telemetria"></dl>
-      </div>
-      <div class="cartao">
-        <h2><i data-lucide="settings-2"></i>Ajustes do seu código</h2>
-        <div id="parametros" class="controles"><p class="apagado">Aparecem quando o programa usa robo.parametro(...)</p></div>
-      </div>
-      <div class="cartao">
-        <h2><i data-lucide="terminal"></i>Saída do programa</h2>
+      </details>
+      <details class="cartao so-teste" data-lembrar="ajustes">
+        <summary><i data-lucide="settings-2"></i>Ajustes do código</summary>
+        <div id="parametros" class="controles"><p class="apagado">Aparecem quando o programa começa a rodar.</p></div>
+        <button id="parametros-padrao"><i data-lucide="undo-2"></i>Voltar aos valores do código</button>
+      </details>
+      <details class="cartao" id="cartao-console">
+        <summary><i data-lucide="terminal"></i>Saída do programa</summary>
         <pre id="console"></pre>
-      </div>
+      </details>
     </div>
   </div>
+</section>
+
+<!-- ================= GARAGEM ================= -->
+<section id="pagina-garagem" class="pagina">
+  <div class="barra-carros">
+    <div class="linha" id="carros"></div>
+    <button class="carro" id="novo-carro"><i data-lucide="plus"></i><span>Novo carro</span></button>
+    <div class="linha nome-do-carro">
+      <input id="nome-carro" maxlength="40" aria-label="Nome do carro">
+      <button id="apagar-carro" class="perigo"><i data-lucide="trash-2"></i>Excluir carro</button>
+    </div>
+  </div>
+
+  <div class="oficina">
+    <aside class="cartao arsenal">
+      <nav class="categorias">
+        <button data-categoria="carro" class="ligado"><i data-lucide="car-front"></i>Carro</button>
+        <button data-categoria="rodas"><i data-lucide="circle-dot"></i>Rodas</button>
+        <button data-categoria="pecas"><i data-lucide="cpu"></i>Peças</button>
+        <button data-categoria="cameras"><i data-lucide="camera"></i>Câmeras</button>
+        <button data-categoria="motor"><i data-lucide="gauge"></i>Motor</button>
+        <button data-categoria="placa"><i data-lucide="circuit-board"></i>Placa</button>
+        <button data-categoria="medidas"><i data-lucide="ruler"></i>Medidas</button>
+      </nav>
+
+      <div data-painel="carro">
+        <div class="passos">
+          <label class="botao passo"><b>1</b><span>Importar STL<small>No Tinkercad: Exportar → .STL</small></span>
+            <input type="file" id="arquivo-stl" accept=".stl" multiple hidden></label>
+          <button class="passo" id="virar-carro"><b>2</b><span>Virar a frente<small>Até apontar para a seta</small></span></button>
+          <button class="passo" id="marcar-rodas"><b>3</b><span>Marcar as rodas<small>4 cliques acertam as medidas</small></span></button>
+        </div>
+        <h3>Cor da carroceria</h3>
+        <div class="linha" id="cores-carro"></div>
+        <h3>Começar de outro jeito</h3>
+        <div class="linha">
+          <button id="modelo-pronto">Modelo pronto</button>
+          <button id="limpar-pecas">Do zero</button>
+        </div>
+        <details><summary><i data-lucide="image-up"></i>Vista de cima (foto ou desenho)</summary>
+          <canvas id="planta" width="600" height="600"></canvas>
+          <p class="apagado dica">A frente do carro está para cima. Arraste as bolinhas para mudar uma câmera de lugar.</p>
+          <div class="linha">
+            <label class="botao"><i data-lucide="image-up"></i>Enviar imagem<input type="file" id="arquivo-carro" accept="image/png,image/jpeg" hidden></label>
+            <label>Frente
+              <select id="frente"><option value="cima">para cima</option><option value="direita">para a direita</option>
+                <option value="baixo">para baixo</option><option value="esquerda">para a esquerda</option></select></label>
+            <button id="tirar-imagem">Tirar</button>
+          </div>
+          <p class="apagado">A imagem é só a aparência; com peças em 3D, são elas que aparecem.</p>
+        </details>
+      </div>
+
+      <div data-painel="rodas" hidden>
+        <div class="arsenal-grade" id="arsenal-rodas"></div>
+        <label class="botao primario largo"><i data-lucide="upload"></i>Importar modelo de roda (STL)
+          <input type="file" id="arquivo-roda" accept=".stl" hidden></label>
+        <button id="devolver-rodas" class="largo" hidden>Devolver as rodas excluídas</button>
+        <div class="linha">
+          <label>Cor do aro <input type="color" id="cor-aro"></label>
+          <label>Cor do pneu <input type="color" id="cor-pneu"></label>
+          <button id="cores-do-estilo">Cores do estilo</button>
+        </div>
+        <p class="apagado" id="aviso-rodas"></p>
+      </div>
+
+      <div data-painel="pecas" hidden>
+        <p class="linha" id="trocando" hidden><strong id="texto-trocando"></strong><button id="so-adicionar">Só adicionar</button></p>
+        <div class="arsenal-grade" id="arsenal-pecas"></div>
+        <p class="apagado">Clique para colocar no carro e arraste no 3D. Com uma peça selecionada, o clique troca por outra.</p>
+      </div>
+
+      <div data-painel="cameras" hidden>
+        <div class="linha">
+          <div class="linha" id="lista-cameras"></div>
+          <button id="adicionar-camera"><i data-lucide="plus"></i>Adicionar</button>
+          <button id="repor-cone" hidden><i data-lucide="plus"></i>Câmera de cone</button>
+          <button id="repor-pista" hidden><i data-lucide="plus"></i>Câmera da pista</button>
+        </div>
+        <p class="apagado" id="uso-camera"></p>
+        <img id="previa" class="camera" alt="O que essa câmera enxerga">
+        <div id="campos-camera"></div>
+        <div class="linha">
+          <button id="camera-no-lugar">Voltar ao lugar original</button>
+          <button id="remover-camera" class="perigo"><i data-lucide="trash-2"></i>Excluir esta câmera</button>
+        </div>
+      </div>
+
+      <div data-painel="motor" hidden>
+        <h3>Bateria</h3>
+        <div id="ficha-bateria" class="campos"></div>
+        <h3>Motor</h3>
+        <div id="ficha-motor" class="campos"></div>
+        <p id="velocidade-ficha" class="destaque"></p>
+        <p id="alerta-motor" class="alerta" hidden></p>
+        <p class="apagado">A velocidade do simulador muda sozinha quando você altera a bateria ou o motor.</p>
+        <details><summary><i data-lucide="timer"></i>Já cronometrou o robô de verdade?</summary>
+          <p class="apagado">Com o motor no máximo:</p>
+          <div class="linha">
+            <label>Andou (m) <input type="number" id="medida-metros" min="0.5" max="100" step="0.5"></label>
+            <label>em (s) <input type="number" id="medida-segundos" min="0.5" max="600" step="0.1"></label>
+          </div>
+          <p class="resultado-motor"><span id="velocidade-medida">Preencha os dois campos.</span> <button id="usar-medida" disabled>Usar no simulador</button></p>
+        </details>
+        <p id="velocidade-em-uso"></p>
+      </div>
+
+      <div data-painel="placa" hidden>
+        <div class="lista-placas" id="lista-placas"></div>
+        <p id="placa-medida"></p>
+        <label class="campo" id="campo-placa-ms"><span>Resultado do teste (ms)</span><input type="number" id="placa-ms" min="0.5" max="2000" step="0.1"></label>
+        <details><summary><i data-lucide="target"></i>Deixar exato com a sua placa</summary>
+          <p class="apagado">1. <a class="botao" href="/api/placa/teste" download><i data-lucide="download"></i>Baixar o teste</a></p>
+          <p class="apagado">2. Copie para a placa e rode <code>python3 medir_placa.py</code></p>
+          <p class="apagado">3. Digite o número no campo acima.</p>
+        </details>
+        <p class="apagado">A memória RAM (2, 4 ou 8 GB) quase não muda a velocidade; o que manda é o processador.</p>
+      </div>
+
+      <div data-painel="medidas" hidden>
+        <div id="medidas" class="campos"></div>
+        <details><summary><i data-lucide="settings-2"></i>Servo, atraso e outros ajustes</summary><div id="motor" class="campos"></div></details>
+      </div>
+
+      <details id="ficha-peca" hidden>
+        <summary><i data-lucide="wrench"></i>Ajustar a peça selecionada</summary>
+        <div class="linha">
+          <button data-girar="giro"><i data-lucide="rotate-cw"></i>Girar 90°</button>
+          <button data-girar="tombo">Tombar p/ frente</button>
+          <button data-girar="lado">Tombar de lado</button>
+        </div>
+        <div class="campos" id="campos-peca"></div>
+        <div class="linha">
+          <button id="duplicar-peca"><i data-lucide="copy"></i>Duplicar</button>
+          <button id="apagar-peca" class="perigo"><i data-lucide="trash-2"></i>Apagar peça</button>
+        </div>
+      </details>
+    </aside>
+
+    <div class="cartao palco">
+      <div id="aviso-montagem" hidden><span id="texto-aviso"></span>
+        <div class="linha"><div class="linha" id="acoes-aviso"></div><button id="fechar-aviso">Fechar</button></div></div>
+      <div class="mesa">
+        <div id="montador"></div>
+        <div id="selecionado"></div>
+      </div>
+      <div class="linha">
+        <span class="apagado">Ver:</span>
+        <button data-angulo="livre">Livre</button><button data-angulo="cima">Cima</button>
+        <button data-angulo="lado">Lado</button><button data-angulo="frente">Frente</button>
+        <button id="desfazer-peca" disabled title="Ctrl+Z"><i data-lucide="undo-2"></i>Desfazer</button>
+        <button id="refazer-peca" disabled title="Ctrl+Y"><i data-lucide="redo-2"></i>Refazer</button>
+      </div>
+      <dl class="telemetria" id="resumo-carro"></dl>
+      <p class="apagado dica">Clique numa parte do carro. Arraste a peça, ou puxe as setas: vermelha frente/trás, verde altura, azul lados. Na câmera, o arco laranja inclina.</p>
+    </div>
+  </div>
+
 </section>
 
 <!-- ================= CALIBRAÇÃO ================= -->
@@ -111,36 +318,52 @@
           <input type="range" id="opacidade" min="0" max="1" step="0.05" value="0.5" title="Opacidade da foto">
           <button id="tirar-foto">Remover</button>
         </div>
-        <p class="apagado">Tire uma foto com a câmera do robô parado na pista, abra aqui e ajuste altura, inclinação e campo de visão até as linhas coincidirem. A foto não sai do seu navegador.</p>
+        <p class="apagado">Medidas do carro e outras câmeras ficam na <strong>Garagem</strong>. Tire uma foto com a câmera do robô parado na pista, abra aqui e ajuste altura, inclinação e campo de visão até as linhas coincidirem. A foto não sai do seu navegador.</p>
       </div>
     </div>
     <div class="coluna">
-      <div class="cartao"><h2><i data-lucide="sun"></i>Iluminação</h2>
+      <details class="cartao" open><summary><i data-lucide="sun"></i>Iluminação</summary>
+
         <label>Condição pronta <select class="preset"></select></label>
-        <div class="controles" data-grupo="luz"></div></div>
-      <div class="cartao"><h2><i data-lucide="aperture"></i>Câmera</h2><div class="controles" data-grupo="camera"></div></div>
-      <div class="cartao"><h2><i data-lucide="car-front"></i>Carro</h2><div class="controles" data-grupo="veiculo"></div></div>
+        <div class="controles" data-grupo="luz"></div></details>
+      <details class="cartao"><summary><i data-lucide="aperture"></i>Câmera</summary>
+<div class="controles" data-grupo="camera"></div></details>
+      <details class="cartao"><summary><i data-lucide="triangle"></i>Cone</summary>
+<div class="controles" data-grupo="cone"></div></details>
     </div>
   </div>
 </section>
 
-<!-- ================= ROBUSTEZ ================= -->
-<section id="pagina-robustez" class="pagina">
+<!-- ================= TESTAR E COMPARAR ================= -->
+<section id="pagina-comparar" class="pagina">
   <div class="cartao">
-    <h2><i data-lucide="shield-check"></i>Teste de robustez à luz</h2>
-    <p class="apagado">Roda o mesmo programa em várias condições, com os seus ajustes, cones e sentido atuais. Cada teste vai até completar uma volta, falhar ou acabar o tempo.</p>
+    <h2><i data-lucide="trophy"></i>Testar e comparar programas</h2>
+    <p class="apagado">Cada programa passa pelas mesmas condições: luzes, posições de cones e sentidos. Várias corridas rodam ao mesmo tempo, com a calibração e os ajustes atuais.</p>
+    <h3>Programas</h3>
+    <div class="condicoes" id="programas-teste"></div>
+    <h3>Condições de luz</h3>
+    <div class="condicoes" id="condicoes"></div>
     <div class="linha">
-      <label>Programa <select id="arquivo-robustez"></select></label>
-      <label>Tempo máximo <input type="number" id="duracao" value="150" min="10" max="600"> s</label>
+      <label>Cones na pista <input type="number" id="qtd-cones" value="3" min="0" max="8"></label>
+      <label>Sorteios de posição <input type="number" id="sorteios" value="2" min="1" max="10"></label>
+      <label class="marcar"><input type="checkbox" id="dois-sentidos" checked> Nos dois sentidos</label>
+      <label>Tempo máximo <input type="number" id="duracao" value="180" min="10" max="600"> s</label>
       <button class="primario" id="testar"><i data-lucide="play"></i>Testar</button>
       <button id="cancelar"><i data-lucide="square"></i>Cancelar</button>
       <span class="apagado" id="andamento"></span>
     </div>
-    <div class="condicoes" id="condicoes"></div>
   </div>
   <div class="cartao">
+    <h2><i data-lucide="list-ordered"></i>Ranking</h2>
     <table>
-      <thead><tr><th>Condição</th><th>Resultado</th><th>Volta</th><th>Na faixa</th><th>Checkpoints</th><th>Tempo</th><th>Último quadro</th></tr></thead>
+      <thead><tr><th>Programa</th><th>Voltas completas</th><th>Volta média</th><th>Na faixa</th><th>Cones desviados</th><th>Batidas</th><th>Tempo de volta</th><th>Pontos (média)</th></tr></thead>
+      <tbody id="ranking"><tr><td colspan="8" class="apagado">Nenhum teste ainda.</td></tr></tbody>
+    </table>
+  </div>
+  <div class="cartao">
+    <h2><i data-lucide="flag"></i>Cada corrida</h2>
+    <table>
+      <thead><tr><th>Programa</th><th>Luz</th><th>Cones</th><th>Sentido</th><th>Resultado</th><th>Volta</th><th>Onde parou</th></tr></thead>
       <tbody id="resultados"><tr><td colspan="7" class="apagado">Nenhum teste ainda.</td></tr></tbody>
     </table>
   </div>
@@ -149,17 +372,24 @@
 <!-- ================= CÓDIGO ================= -->
 <section id="pagina-codigo" class="pagina">
   <div class="cartao barra">
-    <label>Arquivo <select id="arquivo-editor"></select></label>
-    <button class="primario" id="salvar-codigo"><i data-lucide="save"></i>Salvar (Ctrl+S)</button>
-    <button id="novo"><i data-lucide="file-plus"></i>Novo</button>
-    <label class="botao"><i data-lucide="upload"></i>Importar .py<input type="file" id="importar" accept=".py" hidden></label>
-    <a class="botao" href="/api/exportar" download><i data-lucide="download"></i>Exportar para o robô</a>
+    <label class="botao primario"><i data-lucide="folder-up"></i>Importar pasta<input type="file" id="importar-pasta" webkitdirectory multiple hidden></label>
+    <label class="botao"><i data-lucide="file-archive"></i>Importar .zip<input type="file" id="importar-zip" accept=".zip" hidden></label>
+    <button id="nova-pasta"><i data-lucide="folder-plus"></i>Nova pasta</button>
+    <a class="botao" id="exportar" href="#" download><i data-lucide="download"></i>Exportar pasta</a>
     <span class="apagado" id="aviso-codigo"></span>
   </div>
   <div class="grade-codigo">
-    <div class="cartao editor"><textarea id="editor"></textarea></div>
-    <div class="cartao">
-      <h2><i data-lucide="book-open"></i>Como seu código conversa com o robô</h2>
+    <div class="coluna">
+      <div class="cartao explorador">
+        <h2><i data-lucide="folder-tree"></i>Minhas pastas</h2>
+        <div id="arvore"></div>
+        <div class="linha">
+          <button id="novo"><i data-lucide="file-plus"></i>Novo arquivo</button>
+          <label class="botao"><i data-lucide="upload"></i>Adicionar arquivo<input type="file" id="importar" accept=".py,.json,.md,.txt,.yaml,.yml,.csv" multiple hidden></label>
+        </div>
+      </div>
+      <details class="cartao">
+        <summary>Como seu código conversa com o robô</summary>
 <pre>from robo import Robo
 robo = Robo()
 
@@ -174,9 +404,19 @@ while robo.ativo():
     robo.mostrar("mascara", img)
     # -1 a 1; direção + = direita
     robo.dirigir(direcao, velocidade)</pre>
-      <p class="apagado">Códigos que já usam <code>cv2.VideoCapture</code>, <code>cv2.imshow</code> e trackbars também recebem a câmera simulada. Só os comandos dos motores precisam passar por <code>robo.dirigir</code>.</p>
-      <p class="apagado">No Raspberry Pi: copie o pacote exportado e preencha <code>hardware.py</code> com os seus motores.</p>
-      <p class="apagado">Execute apenas códigos em que você confia: eles rodam no seu computador com as suas permissões.</p>
+      <p class="apagado">Códigos que já usam <code>cv2.VideoCapture</code>, <code>cv2.imshow</code>, trackbars e <code>RPi.GPIO</code> também funcionam sem alteração.</p>
+      <p class="apagado">Uma pasta com <code>Main.py</code> é um programa. O <code>simulador.json</code> dela informa as câmeras, os pinos do GPIO e quais valores do <code>config.py</code> viram controles. Ele é criado sozinho na importação.</p>
+        <p class="apagado">Execute apenas códigos em que você confia: eles rodam no seu computador com as suas permissões.</p>
+      </details>
+    </div>
+    <div class="coluna">
+      <div class="cartao barra">
+        <span id="caminho-aberto" class="caminho"></span>
+        <button id="usar-principal" hidden><i data-lucide="star"></i>Usar como principal</button>
+        <button id="salvar-codigo"><i data-lucide="save"></i>Salvar (Ctrl+S)</button>
+        <button class="primario" id="testar-pasta"><i data-lucide="play"></i>Testar no simulador</button>
+      </div>
+      <div class="cartao editor"><textarea id="editor"></textarea></div>
     </div>
   </div>
 </section>

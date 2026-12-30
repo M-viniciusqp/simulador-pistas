@@ -28,19 +28,73 @@ while robo.ativo():
 ```
 
 - O mundo só anda quando o programa pede um quadro (ou chama `time.sleep`), então o resultado não muda se o computador for lento. O tempo de processamento do robô é simulado pelo ajuste **Atraso do processamento**.
-- `cv2.VideoCapture`, `cv2.imshow` e trackbars são redirecionados para o simulador.
-- No Raspberry Pi o mesmo `robo.py` usa a câmera real e chama `hardware.py` para os motores. Use **Código → Exportar para o robô** para levar os programas e o `parametros.json`.
-- Programas principais ficam em `codigos/`. `exemplo_faixa.py` é só uma demonstração: não desvia de cones.
+- Códigos feitos para o Raspberry rodam sem alteração: `cv2.VideoCapture` (duas câmeras), `cv2.imshow`, trackbars e `RPi.GPIO` são redirecionados para o simulador.
+
+## Mapa
+
+- **Mover** (padrão): arraste o carro, um cone ou uma placa. Clique para selecionar e usar **Girar** ou **Apagar**; botão direito apaga direto.
+- Com o carro ou uma placa selecionada, arraste a **bolinha roxa** para girar. No carro, **Endireitar** o encaixa na faixa (nas ruas, no ângulo reto mais próximo).
+- **Cone** / **Placa**: clique na pista para colocar. **Desfazer** (Ctrl+Z) volta um passo, inclusive depois de **Limpar**.
+- Teclado: `Delete` apaga o selecionado, `R` gira, `Esc` volta ao Mover.
+
+## Garagem
+
+Coleção de carros em `carros/`. Cada um guarda medidas, câmeras e, se quiser, uma imagem vista de cima (foto, desenho ou pixel art; é só a aparência). O carro em uso vale para o mapa, a simulação e os testes, e o que você muda nele é salvo na hora.
+
+A tela funciona como a garagem de um jogo: o arsenal fica de um lado e o carro em 3D do outro. Clicar numa parte do carro abre a categoria dela.
+
+| Categoria | O que faz |
+|---|---|
+| Carro | Importar STL (no Tinkercad: Exportar → .STL, até 30 MB), virar a frente, marcar as rodas (4 cliques definem as medidas), cor da carroceria |
+| Rodas | Trocar o estilo, mudar as cores ou desenhar a própria roda |
+| Peças | Colocar ou trocar Raspberry Pi, Arduino, ponte H, bateria, motor, servo, mastro e formas simples |
+| Câmeras | Posição, ângulo e prévia de cada câmera |
+| Motor | Ficha do motor ou tempo cronometrado, para acertar a velocidade |
+| Placa | Processador do robô: o programa passa a responder na velocidade dele |
+| Medidas | Medidas do carro, servo e atraso |
+
+**Placa:** o simulador mede quanto o seu programa demora em cada quadro e multiplica pela lentidão da placa. Enquanto o programa "pensa", o carro segue com o comando antigo, e quadros são perdidos se ele demorar mais que o intervalo da câmera. Os valores das placas são estimativas; para ficar exato, rode `simulador/medir_placa.py` na placa e digite o resultado. Com a placa ligada, o resultado varia um pouco de uma corrida para outra.
+
+No 3D da pista as rodas giram conforme o carro anda e as da frente viram com a direção, mesmo que o carro seja um STL só: o sistema as recorta nas posições marcadas no passo 3.
+
+As peças são só aparência (a câmera simulada não enxerga o próprio carro). Os STL ficam em `carros/<carro>_stl/`.
+
+Toda câmera a mais é aberta no programa com `cv2.VideoCapture(porta)`, usando a porta mostrada na tela (4 em diante). No robô real, confira o número que o Raspberry dá a cada câmera.
+
+## Programas
+
+| Pasta em `codigos/` | O que é |
+|---|---|
+| `corrida_cone/` | O código da última competição, sem alteração (só ganhou o `simulador.json`) |
+| `piloto_v2/` | Estrutura nova para comparar: uma câmera, vista de cima em metros, modelo das 3 linhas, desvio sem parar |
+| `exemplo_faixa.py` | Demonstração mínima do `robo.py` |
+
+### Aba Código
+
+- **Importar pasta** ou **Importar .zip** traz o código inteiro do robô. Os arquivos ficam em `codigos/<nome>/`; clique na pasta para ver e editar todos.
+- Na importação o simulador cria o `simulador.json` lendo o `config.py` (sem executar o código). Se não achar o arquivo principal, abra-o e clique em **Usar como principal**.
+- Importar de novo com o mesmo nome pede confirmação e guarda a versão anterior em `backups/`.
+- **Testar no simulador** salva o que foi editado e executa a pasta. **Exportar pasta** baixa o zip.
+
+Para criar outra versão, copie uma pasta. O `simulador.json` diz o arquivo principal, as câmeras, os pinos do GPIO e quais valores do `config.py` viram controles.
+
+**Testar e comparar** roda vários programas nas mesmas luzes, posições de cones e sentidos, em paralelo. Pelo terminal:
+
+```powershell
+.\.venv\Scripts\python.exe -m simulador.avaliar corrida_cone piloto_v2 --condicoes todas --cones 3 --sementes 1 2 --sentidos 1 -1
+```
+
+**Código → Exportar pasta** gera o zip para o Raspberry, já com os ajustes feitos no simulador.
 
 ## Roteiro de calibração (do simulador para o robô)
 
-1. Meça o robô e preencha **Calibração → Carro** (entre-eixos, bitola, velocidade máxima, esterço máximo, zona morta).
+1. Meça o robô e preencha a **Garagem** (medidas, câmera, motor). O `piloto_v2` recebe esses valores sozinho, no simulador e no zip exportado. Para outro programa fazer o mesmo, liste em `"medidas"` no `simulador.json` quais nomes do `config.py` vêm da Garagem, como no [simulador.json do piloto_v2](codigos/piloto_v2/simulador.json).
 2. Tire uma foto com a câmera do robô parado na pista e use **Comparar com foto real** para acertar altura, inclinação e campo de visão.
-3. Ajuste os parâmetros do seu código com os controles deslizantes.
-4. Rode **Robustez** para achar em quais luzes o código falha.
-5. Salve o perfil, exporte e confirme na pista física.
+3. No `piloto_v2`, rode `calibrar_camera.py` no robô (4 marcas no chão); isso dispensa as medidas da câmera.
+4. Ajuste os controles e rode **Testar e comparar** para achar onde o código falha.
+5. Exporte e confirme na pista física, devagar e com alguém pronto para segurar o carro.
 
-Os valores iniciais do carro e da câmera são estimativas a partir das fotos. Só a altura da câmera (35 a 37 cm) foi informada.
+Os valores iniciais do carro e das câmeras são estimativas. Só a altura da câmera (35 a 37 cm) e a base do cone (14 cm, do seu `config.py`) vieram de medidas.
 
 ## O que é simulado
 
@@ -72,10 +126,11 @@ Os efeitos de luz são uma aproximação. Passar no simulador não garante passa
 simulador/     núcleo em Python
   pista, veiculo, camera, iluminacao, renderizador   mundo simulado
   juiz                                               regras da prova
-  executor, agente                                   roda o código do robô
-  sessao, robustez, servidor                         aplicação web
+  executor, agente, projetos                         roda o código do robô
+  avaliador, avaliar                                 compara programas em lote
+  sessao, servidor                                   aplicação web
 web/           interface (HTML, CSS, JavaScript, sem etapa de build)
-codigos/       seus programas, robo.py e hardware.py
+codigos/       um arquivo ou uma pasta por programa
 pistas/        uma pasta por pista (PDF, textura, geometria)
 perfis/        calibrações salvas
 testes/        testes automáticos
@@ -86,3 +141,8 @@ Testes: `.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt` e de
 ## Bibliotecas
 
 FastAPI (MIT), Uvicorn (BSD), NumPy (BSD), OpenCV (Apache 2.0), three.js (MIT), CodeMirror (MIT), Lucide (ISC). As licenças dos arquivos incluídos estão em `web/vendor/`. O PDF da pista e o das regras pertencem aos organizadores da FIRA e são usados apenas para treino da equipe.
+
+## Teste livre e prova valendo
+
+- **Teste livre:** o carro não para ao sair da pista nem ao bater; o simulador só conta. Em "Mais opções" dá para ligar a parada.
+- **Prova valendo:** 3 tentativas com cronômetro e pontuação do regulamento FIRA 2026 (Pro). Checkpoint perdido soma tempo; sair da pista ou bater encerra a tentativa (regra 11.0.4). O tempo é o da simulação, medido desde o primeiro quadro pedido pelo programa.

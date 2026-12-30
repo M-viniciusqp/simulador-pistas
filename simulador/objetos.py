@@ -7,9 +7,6 @@ from dataclasses import asdict, dataclass
 import cv2
 import numpy as np
 
-RAIO_CONE = 0.035
-ALTURA_CONE = 0.11
-
 # IDs conforme a tabela 6.3 das regras FIRA Autonomous Cars
 TIPOS_PLACA: dict[str, tuple[int, str]] = {
     "no_entry": (0, "Proibido entrar"),

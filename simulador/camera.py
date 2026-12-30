@@ -18,15 +18,17 @@ class Projecao:
         self.fx = self.fy = (self.largura / 2) / math.tan(math.radians(cfg.campo_visao) / 2)
         self.cx, self.cy = (self.largura - 1) / 2, (self.altura - 1) / 2
         self.inclinacao = math.radians(cfg.inclinacao)
-        self.rumo = rumo
-        cr, sr = math.cos(rumo), math.sin(rumo)
+        olhar = rumo + math.radians(cfg.giro)     # a câmera pode estar virada para o lado
+        self.rumo = olhar
+        cr, sr = math.cos(olhar), math.sin(olhar)
         cp, sp = math.cos(self.inclinacao), math.sin(self.inclinacao)
         self.frente = np.array([cp * cr, cp * sr, -sp])
         self.direita = np.array([-sr, cr, 0.0])
         self.baixo = np.array([-sp * cr, -sp * sr, -cp])
+        cc, sc = math.cos(rumo), math.sin(rumo)    # a posição acompanha o carro, não o olhar
         self.posicao = np.array([
-            x + cr * cfg.avanco - sr * cfg.lateral,
-            y + sr * cfg.avanco + cr * cfg.lateral,
+            x + cc * cfg.avanco - sc * cfg.lateral,
+            y + sc * cfg.avanco + cc * cfg.lateral,
             cfg.altura,
         ])
         self.R = np.vstack([self.direita, self.baixo, self.frente])

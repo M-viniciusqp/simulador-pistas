@@ -8,9 +8,9 @@ import cv2
 import numpy as np
 
 from .camera import Projecao
-from .config import ConfigCamera, ConfigLuz
+from .config import ConfigCamera, ConfigCone, ConfigLuz
 from .iluminacao import Iluminacao
-from .objetos import ALTURA_CONE, RAIO_CONE, Cone, Placa, imagem_marcador
+from .objetos import Cone, Placa, imagem_marcador
 from .pista import Pista
 
 SUPER = 2                 # superamostragem para as linhas distantes não serrilharem
@@ -45,13 +45,32 @@ def _anel(x: float, y: float, z: float, raio: float, n: int = 14) -> np.ndarray:
     return np.column_stack([x + raio * np.cos(a), y + raio * np.sin(a), np.full(n, z)])
 
 
-def _cone(img, proj: Projecao, cone: Cone) -> None:
-    x, y, r, h = cone.x, cone.y, RAIO_CONE, ALTURA_CONE
-    topo = np.array([[x, y, h]])
-    _poligono(img, proj, np.vstack([_anel(x, y, 0.0, r), topo]), (20, 105, 245))
-    baixo, cima = 0.35, 0.6
-    faixa = np.vstack([_anel(x, y, h * baixo, r * (1 - baixo)), _anel(x, y, h * cima, r * (1 - cima))])
-    _poligono(img, proj, faixa, (235, 235, 235))
+PONTA_CONE = 0.25      # raio do topo em relação ao raio da base
+
+
+def cor_do_cone(matiz: float) -> tuple[int, int, int]:
+    """Cor BGR do plástico a partir do matiz em graus (0 = vermelho)."""
+    hsv = np.uint8([[[int(round(matiz / 2)) % 180, 225, 220]]])
+    return tuple(int(v) for v in cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)[0, 0])
+
+
+def _cone(img, proj: Projecao, cone: Cone, cfg: ConfigCone) -> None:
+    x, y, r, h = cone.x, cone.y, cfg.largura / 2, cfg.altura
+    cor = cor_do_cone(cfg.matiz)
+    # tronco de cone: ponta cortada (cerca de 3 cm), como o cone da prova
+    corpo = np.vstack([_anel(x, y, 0.0, r, 20), _anel(x, y, h, r * PONTA_CONE, 10)])
+    _poligono(img, proj, corpo, cor)
+    if cfg.faixa_branca:
+        baixo, cima = 0.4, 0.6
+        faixa = np.vstack([_anel(x, y, h * baixo, r * (1 - (1 - PONTA_CONE) * baixo), 20),
+                           _anel(x, y, h * cima, r * (1 - (1 - PONTA_CONE) * cima), 20)])
+        _poligono(img, proj, faixa, (235, 235, 235))
+    else:  # brilho do plástico
+        lado = np.array([-math.sin(proj.rumo), math.cos(proj.rumo), 0.0])
+        frente = np.array([math.cos(proj.rumo), math.sin(proj.rumo), 0.0])
+        brilho = np.array([np.array([x, y, z]) - frente * r * (1 - (1 - PONTA_CONE) * z / h) + lado * d
+                           for z, d in ((h * 0.25, -0.004), (h * 0.25, 0.004), (h * 0.75, 0.002), (h * 0.75, -0.002))])
+        _poligono(img, proj, brilho, tuple(int(v * 0.35 + 255 * 0.65) for v in cor))
 
 
 def _placa(img, proj: Projecao, placa: Placa) -> None:
@@ -96,8 +115,8 @@ class Renderizador:
         self.luz = Iluminacao(pista.tamanho)
 
     def renderizar(self, camera: ConfigCamera, luz: ConfigLuz, x: float, y: float, rumo: float,
-                   cones: list[Cone], placas: list[Placa], tempo: float = 0.0,
-                   velocidade: float = 0.0) -> np.ndarray:
+                   cones: list[Cone], placas: list[Placa], cone_cfg: ConfigCone, tempo: float = 0.0,
+                   velocidade: float = 0.0, corpo=None) -> np.ndarray:
         proj = Projecao(camera, x, y, rumo, escala_px=SUPER)
         h = proj.homografia_textura(self.pista.escala)
         img = cv2.warpPerspective(self.pista.textura, h, (proj.largura, proj.altura),
@@ -108,10 +127,19 @@ class Renderizador:
             linhas = min(horizonte, proj.altura)
             img[:linhas] = _fundo(proj, linhas)
 
-        objetos = [(float(np.hypot(c.x - proj.posicao[0], c.y - proj.posicao[1])), _cone, c) for c in cones]
-        objetos += [(float(np.hypot(p.x - proj.posicao[0], p.y - proj.posicao[1])), _placa, p) for p in placas]
-        for _, desenhar, obj in sorted(objetos, key=lambda o: -o[0]):
-            desenhar(img, proj, obj)
+        def longe(o) -> float:
+            return float(np.hypot(o.x - proj.posicao[0], o.y - proj.posicao[1]))
+
+        objetos = [(longe(c), lambda c=c: _cone(img, proj, c, cone_cfg)) for c in cones]
+        objetos += [(longe(p), lambda p=p: _placa(img, proj, p)) for p in placas]
+        for _, desenhar in sorted(objetos, key=lambda o: -o[0]):
+            desenhar()
+
+        camada = corpo.camada(camera, SUPER) if corpo else None
+        if camada:                  # o próprio carro fica na frente de tudo
+            x0, y0, carro, mascara = camada
+            recorte = img[y0:y0 + carro.shape[0], x0:x0 + carro.shape[1]]
+            cv2.copyTo(carro, mascara, recorte)
 
         img = cv2.resize(img, (camera.largura_px, camera.altura_px), interpolation=cv2.INTER_AREA)
         base = Projecao(camera, x, y, rumo)

@@ -24,13 +24,16 @@ class Veiculo:
         self.velocidade = 0.0
         self.esterco = 0.0  # graus
 
-    def passo(self, dt: float, direcao: float, velocidade: float) -> None:
+    def passo(self, dt: float, direcao: float, velocidade: float, freio: bool = False) -> None:
         cfg = self.cfg
         velocidade = limitar(velocidade)
         if abs(velocidade) < cfg.zona_morta:
             velocidade = 0.0
         alvo_v = velocidade * cfg.velocidade_max
-        k = 1.0 if cfg.tempo_motor <= 0 else 1 - math.exp(-dt / cfg.tempo_motor)
+        tempo = cfg.tempo_motor / 4 if freio else cfg.tempo_motor  # freio ativo para bem antes
+        k = 1.0 if tempo <= 0 else 1 - math.exp(-dt / tempo)
+        if freio:
+            alvo_v = 0.0
         self.velocidade += (alvo_v - self.velocidade) * k
 
         alvo_e = limitar(direcao) * cfg.angulo_max + cfg.desvio_servo

@@ -1,0 +1,35 @@
+{
+  "descricao": "Seu codigo da ultima competicao, sem alteracoes. So este arquivo foi acrescentado, para o simulador.",
+  "principal": "Main.py",
+  "argumentos": ["--sem-log", "--ver"],
+  "cameras": { "pista": 0 },
+  "gpio": {
+    "motores": [
+      { "pwm": "ENA_A", "frente": "IN1_A", "tras": "IN2_A" },
+      { "pwm": "ENA_B", "frente": "IN3_B", "tras": "IN4_B" }
+    ],
+    "servo": { "pino": "SERVO_PIN", "centro": "SERVO_CENTRO", "esquerda": "SERVO_MAX_ESQ", "direita": "SERVO_MAX_DIR" }
+  },
+  "ajustes": {
+    "modulo": "config",
+    "lista": [
+      ["VELOCIDADE_BASE", 0.2, 1.0],
+      ["VELOCIDADE_MINIMA", 0.2, 1.0],
+      ["VELOCIDADE_DESVIO", 0.0, 1.0],
+      ["PID_KP", 0.1, 2.0],
+      ["PID_KD", 0.0, 0.6],
+      ["LANE_BIAS_FRAC", -0.8, 0.8],
+      ["LOOKAHEAD_PCT", 0.2, 0.9],
+      ["TOPHAT_MIN", 5, 80],
+      ["TOPHAT_FATOR", 0.2, 0.9],
+      ["V_MIN_ABS", 0, 180],
+      ["SAT_MAX", 20, 255],
+      ["CONE_GATILHO_ALTURA", 0.08, 0.7],
+      ["CONE_S_MIN", 30, 220],
+      ["CONE_V_MIN", 20, 200],
+      ["PISTA_LARGURA_CM", 15, 40],
+      ["CONE_MARGEM_CM", 0, 20],
+      ["CONE_GANHO_TURN_DESVIO", 0.8, 3.0]
+    ]
+  }
+}

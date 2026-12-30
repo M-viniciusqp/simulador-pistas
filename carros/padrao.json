@@ -1,0 +1,85 @@
+{
+  "nome": "Meu robô",
+  "frente": "cima",
+  "veiculo": {
+    "comprimento": 0.248,
+    "largura": 0.21,
+    "entre_eixos": 0.183,
+    "bitola": 0.182,
+    "velocidade_max": 1.27,
+    "angulo_max": 30.0,
+    "tempo_motor": 0.15,
+    "velocidade_servo": 250,
+    "desvio_servo": 0.0,
+    "zona_morta": 0.2,
+    "atraso_ms": 60.0,
+    "placa": 2,
+    "placa_ms": 13.0
+  },
+  "camera": {
+    "altura": 0.295,
+    "inclinacao": 26.0,
+    "campo_visao": 70.0,
+    "avanco": 0.005,
+    "lateral": -0.025,
+    "giro": 0.0,
+    "largura_px": 640,
+    "altura_px": 480,
+    "fps": 20,
+    "ativa": true
+  },
+  "camera_cone": {
+    "altura": 0.18,
+    "inclinacao": 8.0,
+    "campo_visao": 65.0,
+    "avanco": 0.312,
+    "lateral": -0.15,
+    "giro": 0.0,
+    "largura_px": 320,
+    "altura_px": 240,
+    "fps": 10,
+    "ativa": false
+  },
+  "extras": [],
+  "roda": {
+    "estilo": "esportiva",
+    "aro": "",
+    "pneu": ""
+  },
+  "motor": {
+    "tipo": "tt48",
+    "rpm": 250.0,
+    "tensao_ref": 6.0,
+    "tensao": 16.0,
+    "queda": 2.0,
+    "amperes": 3.0,
+    "consumo": 1.2,
+    "motores": 2.0,
+    "roda_cm": 5.2,
+    "perda": 20.0
+  },
+  "pecas": [
+    {
+      "tipo": "stl",
+      "nome": "hta (2)",
+      "cor": "#c9424b",
+      "x": 0.03,
+      "y": 0.151,
+      "z": -0.025,
+      "c": 0.248,
+      "a": 0.301,
+      "l": 0.21,
+      "giro": 0.0,
+      "tombo": 0.0,
+      "lado": 0.0,
+      "arquivo": "278c1a9b3f429478",
+      "escala": 0.001,
+      "roda": false,
+      "ref": {
+        "x": 0.092,
+        "y": 0.151,
+        "z": 0.0
+      }
+    }
+  ]
+}
