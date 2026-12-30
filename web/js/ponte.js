@@ -40,7 +40,6 @@ async function ligarMotor() {
     motor.postMessage({ tipo: 'ligar', papel: 'principal', guardados });
   });
   aviso('');
-  deposito.mostrarLinkDaEquipe();
 }
 
 function ligado() {

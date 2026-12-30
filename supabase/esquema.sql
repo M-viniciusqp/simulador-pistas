@@ -1,47 +1,54 @@
 -- Rode uma vez no Supabase: SQL Editor → New query → cole tudo → Run.
--- Sem tela de login: cada equipe tem um código secreto (vai no "link da equipe").
--- A tabela é fechada; só se chega nela pelas duas funções, e só com o código certo.
+-- Um espaço só: quem abre o site vê, importa e muda os mesmos arquivos (sem login).
+-- A tabela é fechada; o site só chega nela pelas três funções abaixo.
+
+create sequence if not exists public.arquivos_versao;
 
 create table if not exists public.arquivos (
-  equipe     bytea       not null,              -- resumo (sha-256) do código, nunca o código
-  caminho    text        not null,
-  conteudo   text,                              -- base64; nulo = arquivo apagado
-  mudado_em  timestamptz not null default now(),
-  primary key (equipe, caminho)
+  caminho   text        primary key,
+  conteudo  text,                               -- base64; nulo = apagado
+  versao    bigint      not null,
+  mudado_em timestamptz not null default now()
 );
 alter table public.arquivos enable row level security;   -- sem políticas: ninguém acessa direto
 revoke all on public.arquivos from anon, authenticated;
+revoke all on sequence public.arquivos_versao from anon, authenticated;
 
-create or replace function public.ler_arquivos(codigo text)
-returns table (caminho text, conteudo text)
-language sql security definer set search_path = ''
+create or replace function public.listar_arquivos()
+returns json language sql security definer set search_path = ''       -- um JSON só: lista não é cortada
 as $$
-  select a.caminho, a.conteudo from public.arquivos a
-  where codigo ~ '^[0-9a-f]{32}$' and a.equipe = sha256(convert_to(codigo, 'UTF8'));
+  select coalesce(json_agg(json_build_object('caminho', a.caminho, 'versao', a.versao,
+                                             'apagado', a.conteudo is null)), '[]'::json)
+    from public.arquivos a;
 $$;
 
-create or replace function public.salvar_arquivo(codigo text, caminho text, conteudo text)
-returns void language plpgsql security definer set search_path = ''
+create or replace function public.ler_arquivo(nome text)
+returns text language sql security definer set search_path = ''
+as $$
+  select a.conteudo from public.arquivos a where a.caminho = nome;
+$$;
+
+create or replace function public.salvar_arquivo(nome text, dados text)
+returns bigint language plpgsql security definer set search_path = ''
 as $$
 declare
-  quem bytea := sha256(convert_to(codigo, 'UTF8'));
-  usado bigint;
+  nova bigint;
 begin
-  if codigo !~ '^[0-9a-f]{32}$' or caminho !~ '^(carros|codigos|perfis)/' or caminho like '%..%'
-     or length(caminho) > 300 or coalesce(length(conteudo), 0) > 42000000 then
+  if nome is null or nome !~ '^(carros|codigos|perfis)/' or nome like '%..%' or nome = 'carros/atual.txt'
+     or length(nome) > 300 or coalesce(length(dados), 0) > 42000000 then     -- 30 MB por arquivo
     raise exception 'pedido inválido';
   end if;
-  select coalesce(sum(length(a.conteudo)), 0) into usado from public.arquivos a
-   where a.equipe = quem and a.caminho <> salvar_arquivo.caminho;
-  if usado + coalesce(length(conteudo), 0) > 100000000
-     or (select count(*) from public.arquivos a where a.equipe = quem) > 2000 then
-    raise exception 'espaço da equipe esgotado';
+  if (select coalesce(sum(octet_length(a.conteudo)), 0) from public.arquivos a where a.caminho <> nome)
+       + coalesce(length(dados), 0) > 400000000
+     or (select count(*) from public.arquivos) > 3000 then
+    raise exception 'espaço do banco esgotado';
   end if;
-  insert into public.arquivos as a (equipe, caminho, conteudo)
-  values (quem, salvar_arquivo.caminho, salvar_arquivo.conteudo)
-  on conflict on constraint arquivos_pkey do update set conteudo = excluded.conteudo, mudado_em = now();
+  nova := nextval('public.arquivos_versao');
+  insert into public.arquivos (caminho, conteudo, versao) values (nome, dados, nova)
+  on conflict (caminho) do update set conteudo = excluded.conteudo, versao = excluded.versao, mudado_em = now();
+  return nova;
 end;
 $$;
 
-revoke all on function public.ler_arquivos(text), public.salvar_arquivo(text, text, text) from public;
-grant execute on function public.ler_arquivos(text), public.salvar_arquivo(text, text, text) to anon;
+revoke all on function public.listar_arquivos(), public.ler_arquivo(text), public.salvar_arquivo(text, text) from public;
+grant execute on function public.listar_arquivos(), public.ler_arquivo(text), public.salvar_arquivo(text, text) to anon;

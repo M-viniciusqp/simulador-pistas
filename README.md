@@ -21,17 +21,20 @@ e o código do robô roda num processo separado da própria página. Use Chrome 
 1. Em <https://vercel.com/new>, escolha o repositório `simulador-pistas` e clique em **Deploy**. Não mude nada: o `vercel.json` já diz o que fazer.
 2. Cada `git push` publica de novo sozinho.
 
-O que você mudar no site (carros, programas, perfis) fica guardado **naquele navegador**.
+Sem banco de dados, o que você mudar fica só **naquele navegador**. Para aparecer em todos os aparelhos, ligue o banco.
 
-### Guardar na nuvem (Supabase, opcional)
+### Ligar o banco de dados (Supabase)
 
-1. Crie um projeto em <https://supabase.com>.
-2. **SQL Editor → New query**, cole o arquivo `supabase/esquema.sql` e clique em **Run**.
-3. Na Vercel, em **Settings → Environment Variables**, crie `SUPABASE_URL` e `SUPABASE_ANON_KEY` (em **Project Settings → API** do Supabase; use a chave `anon`, nunca a `service_role`).
-4. Publique de novo (**Deployments → Redeploy**).
+1. Em <https://supabase.com>, entre com o GitHub e clique em **New project** (plano **Free**).
+2. No projeto, abra **SQL Editor → New query**, cole todo o arquivo `supabase/esquema.sql` e clique em **Run**.
+3. Em **Project Settings**, copie o **Project URL** e a chave **publishable** (ou **anon**). Nunca use a `secret` / `service_role`.
+4. Na Vercel, no projeto, abra **Settings → Environment Variables** e crie `SUPABASE_URL` (o endereço) e `SUPABASE_ANON_KEY` (a chave).
+5. Em **Deployments**, no último, clique em **⋯ → Redeploy**.
 
-Aparece o botão **Copiar link da equipe**. Quem abrir esse link vê e muda os mesmos carros e programas:
-passe só para a equipe. Não há tela de login; o código secreto do link é a chave.
+É um espaço único, sem login: **quem abrir o site vê, importa, muda e apaga os mesmos carros e programas**.
+Passe o link só para quem pode mexer. As mudanças dos outros aparecem ao abrir o site ou apertar F5;
+se duas pessoas mudarem o mesmo arquivo, vale a última. Cada arquivo pode ter até 30 MB.
+No plano gratuito, o Supabase pausa o projeto após uma semana sem uso (reative no site deles).
 
 Para testar o site no computador antes de publicar: `node ferramentas/montar_site.mjs` monta a pasta `publico/`
 (ela precisa ser servida com os cabeçalhos do `vercel.json`).

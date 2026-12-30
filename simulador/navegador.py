@@ -224,7 +224,9 @@ def aplicar_guardados(arquivos: list[tuple[str, bytes | None]]) -> None:
         alvo = (RAIZ / caminho).resolve()
         if not any((RAIZ / pasta).resolve() in alvo.parents for pasta in GUARDADAS):
             continue
-        if dados is None:
+        try:
+            conteudo = memoryview(dados)
+        except TypeError:                           # apagado: None, ou o "null" que vem do JavaScript
             alvo.unlink(missing_ok=True)
             pasta = alvo.parent                     # pasta esvaziada some da lista de programas
             while pasta.parent != RAIZ.resolve() and pasta.is_dir() and not any(pasta.iterdir()):
@@ -232,7 +234,7 @@ def aplicar_guardados(arquivos: list[tuple[str, bytes | None]]) -> None:
                 pasta = pasta.parent
         else:
             alvo.parent.mkdir(parents=True, exist_ok=True)
-            alvo.write_bytes(dados)
+            alvo.write_bytes(conteudo)
 
 
 def empacotar() -> bytes:
