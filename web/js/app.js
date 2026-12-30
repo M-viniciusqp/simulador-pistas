@@ -1,4 +1,5 @@
 import * as codigo from './codigo.js';
+import * as ponte from './ponte.js';
 import * as garagem from './garagem.js';
 import * as prova from './prova.js';
 import { Mapa, desenharPlaca } from './mapa.js';
@@ -13,7 +14,7 @@ async function api(caminho, corpo, metodo) {
     opcoes.headers['Content-Type'] = 'application/json';
     opcoes.body = JSON.stringify(corpo);
   }
-  const resposta = await fetch(caminho, opcoes);
+  const resposta = await ponte.pedir(caminho, opcoes);
   const dados = await resposta.json().catch(() => ({}));
   if (!resposta.ok) {
     const texto = typeof dados.detail === 'string' ? dados.detail : `Erro ${resposta.status}`;
@@ -201,14 +202,10 @@ function receber(dados) {
 let primeira = true;
 
 function conectar() {
-  const ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => { $('#conexao').textContent = '● conectado'; $('#conexao').classList.add('ok'); };
-  ws.onmessage = (e) => receber(JSON.parse(e.data));
-  ws.onclose = () => {
-    $('#conexao').textContent = 'sem conexão';
-    $('#conexao').classList.remove('ok');
-    setTimeout(conectar, 1500);
-  };
+  ponte.conectar(receber, (ligado) => {
+    $('#conexao').textContent = ligado ? '● conectado' : 'sem conexão';
+    $('#conexao').classList.toggle('ok', ligado);
+  });
 }
 
 // ---------- modo manual ----------

@@ -657,3 +657,16 @@ def test_piloto_volta_para_a_faixa_certa_depois_de_escorregar(monkeypatch):
         assert pista.coef[0] == pytest.approx(0.0), partida
     for nome in ("config", "pista"):
         sys.modules.pop(nome, None)
+
+
+def test_arquivos_guardados_no_navegador_nao_saem_das_pastas_do_usuario(monkeypatch, tmp_path):
+    """No site publicado, o que vem da nuvem só pode mexer em carros/, codigos/ e perfis/."""
+    from simulador import navegador
+
+    monkeypatch.setattr(navegador, "RAIZ", tmp_path)
+    (tmp_path / "simulador").mkdir()
+    navegador.aplicar_guardados([("codigos/meu/Main.py", b"ok"), ("carros/../simulador/juiz.py", b"x"),
+                                 ("../fora.py", b"x"), ("simulador/a.py", b"x")])
+    assert [p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.py")] == ["codigos/meu/Main.py"]
+    navegador.aplicar_guardados([("codigos/meu/Main.py", None)])
+    assert not (tmp_path / "codigos" / "meu").exists()

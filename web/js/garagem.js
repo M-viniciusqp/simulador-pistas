@@ -1,6 +1,7 @@
 // Garagem: coleção de carros, com peças em 3D, medidas e câmeras. Tudo é salvo na hora.
 import { desenharCarro, imagemDoCarro, urlDaImagem } from './carro.js';
 import { Montador } from './montador.js';
+import { mostrar, pedir } from './ponte.js';
 import { RODAS, caixaDe, geometriaStl, malhaDaPeca, miniatura, novaPeca, ocupado, pecasPadrao, refDe,
   rodaPronta } from './pecas.js';
 
@@ -324,7 +325,7 @@ async function medirPelasRodas(pontos) {
 async function enviarStl(arquivo) {
   if (!/\.stl$/i.test(arquivo.name)) throw new Error(`"${arquivo.name}" não é um arquivo .stl.`);
   if (arquivo.size > MAX_STL) throw new Error(`"${arquivo.name}" passa de 30 MB.`);
-  const r = await fetch('/api/garagem/stl', { method: 'POST', body: arquivo,
+  const r = await pedir('/api/garagem/stl', { method: 'POST', body: arquivo,
     headers: { 'X-Simulador': '1', 'Content-Type': 'application/octet-stream' } });
   const resposta = await r.json();
   if (!r.ok) throw new Error(`"${arquivo.name}": ${resposta.detail}`);
@@ -780,7 +781,7 @@ function desenharColecao() {
   $('#carros').replaceChildren(...garagem.carros.map((carro) => {
     const b = document.createElement('button');
     b.className = 'carro' + (carro.id === garagem.atual ? ' ativo' : '');
-    const figura = carro.imagem ? Object.assign(new Image(), { src: urlDaImagem(carro), alt: '' })
+    const figura = carro.imagem ? mostrar(Object.assign(new Image(), { alt: '' }), urlDaImagem(carro))
       : Object.assign(document.createElement('i'), {});
     if (!carro.imagem) figura.dataset.lucide = 'car-front';
     const nome = document.createElement('span');

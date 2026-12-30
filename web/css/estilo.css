@@ -267,3 +267,10 @@ button.primario:hover { border-color: #fff; }
 #montador { position: relative; }
 .grau { position: absolute; pointer-events: none; white-space: nowrap; font-size: 0.8rem; font-weight: 600;
   color: #e0a53a; background: #09070fd9; border-radius: 6px; padding: 2px 7px; }
+
+/* só no site publicado */
+#carregando { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: 90vw;
+  padding: 12px 18px; border-radius: 12px; background: var(--cartao); border: 1px solid var(--roxo); color: #fff; }
+#carregando.erro { border-color: #F0716A; }
+#link-equipe { margin-top: auto; font-size: 12px; }
+#link-equipe + .conexao { margin-top: 6px; }

@@ -1,0 +1,8 @@
+.venv/
+testes/
+documentos/
+backups/
+requirements.txt
+requirements-dev.txt
+iniciar.bat
+CLAUDE.md

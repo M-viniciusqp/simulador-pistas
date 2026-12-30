@@ -6,3 +6,5 @@ backups/
 .importando-*/
 carros/atual.txt
 passagem/
+publico/
+.claude/settings.local.json

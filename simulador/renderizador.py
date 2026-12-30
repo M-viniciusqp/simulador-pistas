@@ -14,6 +14,7 @@ from .objetos import Cone, Placa, imagem_marcador
 from .pista import Pista
 
 SUPER = 2                 # superamostragem para as linhas distantes não serrilharem
+LIMITE_DETALHE = 1.5      # pixels da textura por pixel da câmera
 COR_FORA = (62, 64, 66)   # piso do ginásio fora da lona
 PLANO_PERTO = 0.04
 
@@ -21,8 +22,7 @@ PLANO_PERTO = 0.04
 def _fundo(proj: Projecao, linhas: int) -> np.ndarray:
     """Parede com janelas acima do horizonte."""
     col, lin = 160, max(2, linhas // (4 * SUPER))
-    raios = proj.raios(col, proj.altura)[:linhas]
-    raios = raios[np.linspace(0, linhas - 1, lin).astype(int)]
+    raios = proj.raios(col, lin, np.linspace(0, linhas - 1, lin).astype(int))
     azimute = np.arctan2(raios[..., 1], raios[..., 0])
     elevacao = np.arctan2(raios[..., 2], np.hypot(raios[..., 0], raios[..., 1]))
     img = np.zeros((*azimute.shape, 3), dtype=np.uint8)
@@ -114,14 +114,29 @@ class Renderizador:
         self.pista = pista
         self.luz = Iluminacao(pista.tamanho)
 
+    def _chao(self, proj: Projecao, h: np.ndarray) -> np.ndarray:
+        """A pista em perspectiva. Só a parte distante, onde vários pixels da textura caem num
+        pixel da câmera, precisa da superamostragem; perto, uma amostra suavizada basta."""
+        largura, altura = proj.largura, proj.altura
+        corte = min(altura, SUPER * proj.linha_com_detalhe(LIMITE_DETALHE * self.pista.escala / SUPER, SUPER))
+        img = np.empty((altura, largura, 3), np.uint8)
+        borda = dict(borderMode=cv2.BORDER_CONSTANT, borderValue=COR_FORA)
+        if corte > 0:
+            img[:corte] = cv2.warpPerspective(self.pista.textura, h, (largura, corte), flags=cv2.INTER_NEAREST, **borda)
+        if corte < altura:
+            meio = (SUPER - 1) / 2        # centro do bloco SUPER x SUPER que vira um pixel
+            menor = np.array([[1 / SUPER, 0, -meio / SUPER], [0, 1 / SUPER, -(corte + meio) / SUPER], [0, 0, 1.0]])
+            perto = cv2.warpPerspective(self.pista.textura, menor @ h, (largura // SUPER, (altura - corte) // SUPER),
+                                        flags=cv2.INTER_LINEAR, **borda)
+            img[corte:] = cv2.resize(perto, (largura, altura - corte), interpolation=cv2.INTER_NEAREST)
+        return img
+
     def renderizar(self, camera: ConfigCamera, luz: ConfigLuz, x: float, y: float, rumo: float,
                    cones: list[Cone], placas: list[Placa], cone_cfg: ConfigCone, tempo: float = 0.0,
                    velocidade: float = 0.0, corpo=None) -> np.ndarray:
         proj = Projecao(camera, x, y, rumo, escala_px=SUPER)
         h = proj.homografia_textura(self.pista.escala)
-        img = cv2.warpPerspective(self.pista.textura, h, (proj.largura, proj.altura),
-                                  flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT,
-                                  borderValue=COR_FORA)
+        img = self._chao(proj, h)
         horizonte = int(math.ceil(proj.linha_horizonte())) + 1
         if horizonte > 0:
             linhas = min(horizonte, proj.altura)

@@ -1,6 +1,7 @@
 // Desenho do carro visto de cima, usado no mapa, na Garagem e no 3D.
 // O contexto já deve estar no meio do eixo traseiro, com +x para a frente e +y para a direita.
 import { LADO_DA_FOTO, fotoDeCima } from './pecas.js';
+import { mostrar } from './ponte.js';
 
 const GIROS = { cima: Math.PI / 2, direita: 0, baixo: -Math.PI / 2, esquerda: Math.PI };
 export const PADRAO = { comprimento: 0.3, largura: 0.2, entre_eixos: 0.2, bitola: 0.17, frente: 'cima' };
@@ -14,7 +15,7 @@ export function imagemDoCarro(modelo, aoCarregar) {
   let img = cache.get(url);
   if (!img) {
     img = new Image();
-    img.src = url;
+    mostrar(img, url);
     cache.set(url, img);
   }
   if (img.complete && img.naturalWidth) return img;

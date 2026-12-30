@@ -55,10 +55,18 @@ class Projecao:
     def linha_horizonte(self) -> float:
         return self.cy - self.fy * math.tan(self.inclinacao)
 
-    def raios(self, colunas: int, linhas: int) -> np.ndarray:
-        """Direções no mundo para uma grade de pixels (linhas x colunas x 3)."""
+    def linha_com_detalhe(self, passo: float, bloco: int = 1) -> int:
+        """Primeira linha (em blocos de `bloco` pixels) em que um pixel cobre menos que `passo` metros de chão."""
+        v = np.arange(0, self.altura, bloco)
+        angulo = self.inclinacao + np.arctan((v - self.cy) / self.fy)
+        cobre = np.where(angulo > 0.01, self.posicao[2] / (np.sin(np.maximum(angulo, 0.01)) ** 2 * self.fy), np.inf)
+        fino = np.flatnonzero(cobre <= passo)
+        return int(fino[0]) if len(fino) else len(v)
+
+    def raios(self, colunas: int, linhas: int, v: np.ndarray | None = None) -> np.ndarray:
+        """Direções no mundo para uma grade de pixels (linhas x colunas x 3); v escolhe as linhas."""
         u = np.linspace(0, self.largura - 1, colunas)
-        v = np.linspace(0, self.altura - 1, linhas)
+        v = np.linspace(0, self.altura - 1, linhas) if v is None else v
         a = (u - self.cx) / self.fx
         b = (v - self.cy) / self.fy
         return (self.frente[None, None, :]

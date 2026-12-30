@@ -26,7 +26,8 @@ class Iluminacao:
             rng.uniform(0, tamanho, m), rng.uniform(0, tamanho, m), rng.uniform(0.2, 0.7, m),
         ])
         self.rng = np.random.default_rng(semente + 1)
-        self._vinheta: dict[tuple[int, int], np.ndarray] = {}
+        self.semente = semente
+        self._granulado: np.ndarray | None = None
 
     def _chao(self, proj: Projecao) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         raios = proj.raios(*GRADE)
@@ -65,42 +66,48 @@ class Iluminacao:
 
         ganho = np.where(chao, ganho, 1.0).astype(np.float32)
         extra = np.where(chao, extra, 0.0).astype(np.float32)
-        ganho = cv2.resize(ganho, (w, h), interpolation=cv2.INTER_LINEAR)
-        extra = cv2.resize(extra, (w, h), interpolation=cv2.INTER_LINEAR)
-        saida = cv2.multiply(img, cv2.merge([ganho] * 3), dtype=cv2.CV_32F)
-        if cfg.reflexos > 0:
-            saida = cv2.add(saida, cv2.merge([extra] * 3))
 
         brilho = cfg.brilho
         if cfg.variacao > 0:
             brilho *= 1 + cfg.variacao * 0.3 * float(np.sin(2 * np.pi * tempo / 3.3))
         if cfg.exposicao_auto:
-            media = float(saida[::8, ::8].mean()) * brilho
+            amostra = img[::8, ::8]
+            menor = (amostra.shape[1], amostra.shape[0])
+            media = float((amostra * cv2.resize(ganho, menor)[..., None]
+                           + cv2.resize(extra, menor)[..., None]).mean()) * brilho
             brilho *= float(np.clip((70.0 / max(media, 1.0)) ** 0.5, 0.65, 1.5))
-        # brilho, contraste e temperatura viram uma única conta por canal (BGR)
+        # ganho do lugar, reflexo, brilho, contraste, temperatura e bordas viram uma única conta
+        # por pixel (imagem * fator + soma), montada na grade pequena e ampliada
         t = cfg.temperatura
-        tom = np.array([1 - 0.3 * t, 1.0, 1 + 0.2 * t])
-        fator = brilho * cfg.contraste * tom
-        soma = 90.0 * (1 - cfg.contraste) * tom
-        saida = cv2.multiply(saida, (*fator, 1.0))
-        saida = cv2.add(saida, (*soma, 0.0))
-        if cfg.vinheta > 0:
-            chave = (w, h, cfg.vinheta)
-            if chave not in self._vinheta:
-                yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-                r2 = ((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2
-                mascara = 1 - 0.55 * cfg.vinheta * (r2 / 2)
-                self._vinheta.clear()
-                self._vinheta[chave] = cv2.merge([mascara] * 3)
-            saida = cv2.multiply(saida, self._vinheta[chave])
+        tom = np.array([1 - 0.3 * t, 1.0, 1 + 0.2 * t], np.float32)
+        borda = self._borda(cfg.vinheta)
+        fator = (ganho * borda)[..., None] * (brilho * cfg.contraste * tom)
+        soma = (extra[..., None] * (brilho * cfg.contraste) + 90.0 * (1 - cfg.contraste)) * tom * borda[..., None]
+        saida = cv2.resize(fator.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
+        saida *= img
+        if soma.any():
+            saida += cv2.resize(soma.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
+        saida += 0.01                           # 199,9999 é 200, não 199
+        np.minimum(saida, 255, out=saida)       # a câmera satura antes do borrão e do ruído
 
-        saida = np.clip(saida, 0, 255).astype(np.uint8)
         tam = int(round(cfg.desfoque * abs(velocidade) * 12))
         if tam >= 2:
             saida = cv2.blur(saida, (1, tam))
         if cfg.ruido > 0:
-            ruido = np.empty(saida.shape, dtype=np.int16)
-            cv2.setRNGSeed(int(self.rng.integers(1, 2**31 - 1)))
-            cv2.randn(ruido, (0, 0, 0), (18 * cfg.ruido,) * 3)
-            saida = cv2.add(saida, ruido, dtype=cv2.CV_8U)
-        return saida
+            saida += self._ruido(h, w) * np.float32(18 * cfg.ruido)
+        return np.clip(saida, 0, 255, out=saida).astype(np.uint8)
+
+    def _borda(self, vinheta: float) -> np.ndarray:
+        """Escurecimento dos cantos, na grade pequena."""
+        xx, yy = np.meshgrid(np.linspace(-1, 1, GRADE[0], dtype=np.float32),
+                             np.linspace(-1, 1, GRADE[1], dtype=np.float32))
+        return 1 - 0.55 * vinheta * (xx ** 2 + yy ** 2) / 2
+
+    def _ruido(self, h: int, w: int) -> np.ndarray:
+        """Recorte sorteado de um grande quadro de ruído: sortear cada pixel a cada quadro é lento."""
+        if self._granulado is None or self._granulado.shape[0] < h + 64 or self._granulado.shape[1] < w + 64:
+            self._granulado = np.random.default_rng(self.semente + 2).standard_normal(
+                (h + 256, w + 256, 3), dtype=np.float32)
+        y = int(self.rng.integers(0, self._granulado.shape[0] - h + 1))
+        x = int(self.rng.integers(0, self._granulado.shape[1] - w + 1))
+        return self._granulado[y:y + h, x:x + w]

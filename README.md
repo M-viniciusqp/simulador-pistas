@@ -12,6 +12,30 @@ Pelo terminal:
 .\.venv\Scripts\python.exe -m simulador
 ```
 
+## Publicar na internet (Vercel)
+
+No site publicado não há servidor: o mesmo Python roda **dentro do navegador** de quem abre (Pyodide),
+e o código do robô roda num processo separado da própria página. Use Chrome ou Edge atualizados
+(o `corrida_cone`, que usa threads, precisa deles). A primeira abertura baixa o Python e o OpenCV.
+
+1. Em <https://vercel.com/new>, escolha o repositório `simulador-pistas` e clique em **Deploy**. Não mude nada: o `vercel.json` já diz o que fazer.
+2. Cada `git push` publica de novo sozinho.
+
+O que você mudar no site (carros, programas, perfis) fica guardado **naquele navegador**.
+
+### Guardar na nuvem (Supabase, opcional)
+
+1. Crie um projeto em <https://supabase.com>.
+2. **SQL Editor → New query**, cole o arquivo `supabase/esquema.sql` e clique em **Run**.
+3. Na Vercel, em **Settings → Environment Variables**, crie `SUPABASE_URL` e `SUPABASE_ANON_KEY` (em **Project Settings → API** do Supabase; use a chave `anon`, nunca a `service_role`).
+4. Publique de novo (**Deployments → Redeploy**).
+
+Aparece o botão **Copiar link da equipe**. Quem abrir esse link vê e muda os mesmos carros e programas:
+passe só para a equipe. Não há tela de login; o código secreto do link é a chave.
+
+Para testar o site no computador antes de publicar: `node ferramentas/montar_site.mjs` monta a pasta `publico/`
+(ela precisa ser servida com os cabeçalhos do `vercel.json`).
+
 ## Como o seu código dirige o robô simulado
 
 O simulador desenha, a cada quadro, o que a câmera do robô veria naquele ponto da pista. O seu programa recebe essa imagem, decide e devolve direção e velocidade. O carro anda conforme o comando e o ciclo recomeça.

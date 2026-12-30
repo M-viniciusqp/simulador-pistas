@@ -1,6 +1,7 @@
 // Peças do carro em 3D, usadas no simulador, no mapa e na Garagem.
 // Eixos: x = frente, y = altura do chão, z = direita; origem no meio do eixo traseiro. Medidas em metros.
 import * as THREE from '../vendor/three/three.module.js';
+import { pedir } from './ponte.js';
 
 const PRETO = '#17171b', ROXO = '#7628e8';
 const material = (cor, extra = {}) => new THREE.MeshStandardMaterial({ color: cor, roughness: 0.6, ...extra });
@@ -38,7 +39,7 @@ const modelos = new Map();
 export function geometriaStl(carro, arquivo) {
   const url = `/api/garagem/stl/${carro}/${arquivo}.stl`;
   if (!modelos.has(url)) {
-    modelos.set(url, fetch(url).then(async (r) => {
+    modelos.set(url, pedir(url).then(async (r) => {
       if (!r.ok) throw new Error('Modelo 3D não encontrado.');
       const dados = new DataView(await r.arrayBuffer());
       const n = dados.getUint32(80, true), pontos = new Float32Array(n * 9);

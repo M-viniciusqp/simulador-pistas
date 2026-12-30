@@ -17,7 +17,7 @@ import cv2
 from . import corpo, garagem
 from . import projetos
 from .config import Perfil, luz_do_preset
-from .executor import Condutor, Executor
+from .executor import Condutor, Executor, conduzir
 from .mundo import Cenario, Mundo
 from .pista import Pista
 from .renderizador import Renderizador
@@ -45,6 +45,11 @@ _cache: dict = {}
 
 
 def rodar_caso(caso: Caso, perfil_dict: dict, cones: int, duracao: float, cancelar=None) -> dict:
+    return conduzir(passos_do_caso(caso, perfil_dict, cones, duracao, cancelar))
+
+
+def passos_do_caso(caso: Caso, perfil_dict: dict, cones: int, duracao: float, cancelar=None,
+                   criar_executor=Executor):
     cv2.setNumThreads(1)
     if "pista" not in _cache:
         _cache["pista"] = Pista()
@@ -76,13 +81,13 @@ def rodar_caso(caso: Caso, perfil_dict: dict, cones: int, duracao: float, cancel
     executor = condutor = None
     try:
         programa = projetos.abrir(caso.programa)
-        executor = Executor(programa, perfil.parametros,
+        executor = criar_executor(programa, perfil.parametros,
                             tuple(c.porta for c in perfil.extras), perfil.camera_cone.ativa,
                             perfil.veiculo.placa_ms > 0, medidas=projetos.medidas(programa.manifesto, perfil))
         condutor = Condutor(mundo, executor, ao_quadro, evento,
                             cancelar.is_set if cancelar is not None else (lambda: False),
                             desenhar_no_sono=False)
-        motivo = condutor.rodar()
+        motivo = yield from condutor.passos()
     except Exception as erro:
         motivo = f"erro no simulador: {erro}"
     finally:

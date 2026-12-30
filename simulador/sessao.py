@@ -11,7 +11,7 @@ import cv2
 
 from . import corpo, garagem, projetos
 from .config import Perfil
-from .executor import Condutor, Executor
+from .executor import PAUSA, Condutor, Executor, conduzir
 from .juiz import TEMPO_PROVA
 from .mundo import Cenario, Mundo
 from .pista import Pista
@@ -28,6 +28,8 @@ def jpeg_b64(img, qualidade: int = 75) -> str:
 
 
 class Sessao:
+    criar_executor = Executor
+
     def __init__(self) -> None:
         self.pista = Pista()
         self.renderizador = Renderizador(self.pista)
@@ -166,9 +168,7 @@ class Sessao:
             self.extras_b64.clear()
             self.definicoes.clear()
             self.mensagem = f"Iniciando {programa.nome}..."
-        nova = threading.Thread(target=self._rodar_codigo, args=(programa,), daemon=True)
-        nova.start()
-        self._thread = nova      # só depois de iniciada
+        self._lancar(self._rodar_codigo(programa))
 
     def iniciar_manual(self) -> None:
         self.parar()
@@ -177,7 +177,11 @@ class Sessao:
             self.modo = "manual"
             self.manual = (0.0, 0.0)
             self.mensagem = "Manual: use W A S D ou as setas."
-        nova = threading.Thread(target=self._rodar_manual, daemon=True)
+        self._lancar(self._rodar_manual())
+
+    def _lancar(self, passos) -> None:
+        """Conduz uma corrida em segundo plano, no ritmo da câmera."""
+        nova = threading.Thread(target=conduzir, args=(passos, self._cadencia()), daemon=True)
         nova.start()
         self._thread = nova      # só depois de iniciada
 
@@ -199,8 +203,7 @@ class Sessao:
 
         return esperar
 
-    def _rodar_manual(self) -> None:
-        esperar = self._cadencia()
+    def _rodar_manual(self):
         passo = 0
         while not self._parar.is_set():
             # sem comando recente (janela fechada, conexão caiu) o carro para
@@ -212,7 +215,7 @@ class Sessao:
                 break
             passo += 1     # as outras câmeras são desenhadas em passos alternados, para não pesar
             self._publicar(self.mundo.renderizar(), self._todas() if passo % 2 else None)
-            esperar()
+            yield PAUSA
         with self.trava:
             self.modo = "parado"
             self.versao += 1
@@ -231,23 +234,21 @@ class Sessao:
                 self.definicoes[chave] = (nome, padrao, minimo, maximo)
                 self.versao += 1
 
-    def _rodar_codigo(self, programa: Programa) -> None:
+    def _rodar_codigo(self, programa: Programa):
         executor = None
         motivo = "erro interno"
         try:
-            executor = Executor(programa, self.perfil.parametros, tuple(c.porta for c in self.perfil.extras),
+            executor = self.criar_executor(programa, self.perfil.parametros, tuple(c.porta for c in self.perfil.extras),
                                 self.perfil.camera_cone.ativa, self.perfil.veiculo.placa_ms > 0,
                                 medidas=projetos.medidas(programa.manifesto, self.perfil))
-            esperar = self._cadencia()
 
             def ao_quadro(quadro, outras):
                 self.processamento_ms = condutor.processamento_ms
                 self.mensagem = f"Rodando {programa.nome}"
                 self._publicar(quadro, outras)
-                esperar()
 
             condutor = Condutor(self.mundo, executor, ao_quadro, self._evento, self._parar.is_set)
-            motivo = condutor.rodar()
+            motivo = yield from condutor.passos()
         except Exception as erro:  # a interface precisa saber o que houve
             self.registrar(f"Erro no simulador: {erro}")
         finally:

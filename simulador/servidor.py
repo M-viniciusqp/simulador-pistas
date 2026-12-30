@@ -164,10 +164,10 @@ def caminho_codigo(nome: str):
         raise HTTPException(400, str(erro))
 
 
-def criar_app() -> FastAPI:
+def criar_app(sessao: Sessao | None = None, avaliacao: Avaliacao | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    sessao = Sessao()
-    avaliacao = Avaliacao()
+    sessao = sessao or Sessao()
+    avaliacao = avaliacao or Avaliacao()
     app.state.sessao = sessao
 
     @app.middleware("http")

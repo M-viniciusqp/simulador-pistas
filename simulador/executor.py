@@ -17,6 +17,9 @@ TEMPO_LIMITE_INICIO = 60.0   # s para o código pedir o primeiro quadro
 TEMPO_LIMITE_QUADRO = 10.0   # s entre um pedido e outro
 
 
+PAUSA = None                 # o que passos() entrega no fim de cada quadro
+
+
 class Executor:
     def __init__(self, programa: Programa, parametros: dict, portas: tuple[int, ...] = (), com_cone: bool = True,
                  um_nucleo: bool = False, medidas: dict | None = None):
@@ -54,6 +57,10 @@ class Executor:
 
 class Condutor:
     """Executa uma corrida: atende o código do robô até ele terminar, falhar ou ser parado.
+
+    passos() é a corrida em si e não espera por nada: entrega (executor, segundos) quando precisa
+    de uma mensagem do robô e PAUSA no fim de cada quadro. Quem a conduz é que espera, do seu
+    jeito: rodar() aqui no PC, ou o navegador (navegador.py), que não pode travar.
 
     ao_quadro(pista, outras) é chamado a cada passo (outras: {"cone": img, "port4": img});
     se devolver False, a corrida para.
@@ -95,6 +102,9 @@ class Condutor:
         return dict(self.mundo.perfil.parametros), self.mundo.tempo
 
     def rodar(self) -> str:
+        return conduzir(self.passos())
+
+    def passos(self):
         mundo = self.mundo
         if not mundo.perfil.camera.ativa:
             return "o carro está sem a câmera da pista (Garagem → Câmeras)"
@@ -106,7 +116,7 @@ class Condutor:
         enviado_em = time.perf_counter()
         limite = TEMPO_LIMITE_INICIO
         while not self.cancelado():
-            msg = self.executor.receber(0.05)
+            msg = yield self.executor, 0.05
             if msg is None:
                 if time.perf_counter() - enviado_em > limite:
                     return "o código parou de responder (não pediu a câmera a tempo)"
@@ -120,7 +130,7 @@ class Condutor:
                     if self._bancada_ms:
                         intervalo = self._quadro_na_placa(msg[3], dt, anterior, comando)
                     else:
-                        self.processamento_ms = (time.perf_counter() - enviado_em) * 1000
+                        self.processamento_ms = msg[3] * 1000
                         mundo.avancar(dt, *comando)
                     self.quadros_por_segundo = 1.0 / intervalo
                 primeiro, anterior = False, comando
@@ -133,9 +143,14 @@ class Condutor:
                     if qual != "pista" and passo % a_cada == 0:
                         outras[qual] = mundo.renderizar(qual, _tamanho(tamanho))
                 passo += 1
+                # o robô já pensa neste quadro enquanto ele é mostrado
+                self.executor.enviar(("quadro", quadro, outras, *self._resposta()))
+                enviado_em = time.perf_counter()
                 if self.ao_quadro(quadro, outras) is False:
                     return "encerrado"
-                self.executor.enviar(("quadro", quadro, outras, *self._resposta()))
+                yield PAUSA
+                limite = TEMPO_LIMITE_QUADRO
+                continue
             elif tipo == "foto":
                 self.executor.enviar(("foto", mundo.renderizar(msg[1], _tamanho(msg[2])), *self._resposta()))
             elif tipo == "dormir":
@@ -149,6 +164,7 @@ class Condutor:
                     quadro = mundo.renderizar() if self.desenhar_no_sono else None
                     if self.ao_quadro(quadro, {}) is False:
                         return "encerrado"
+                    yield PAUSA
                 primeiro = False
                 self.executor.enviar(("acordar", *self._resposta()))
             elif tipo == "fim":
@@ -162,6 +178,22 @@ class Condutor:
             enviado_em = time.perf_counter()
             limite = TEMPO_LIMITE_QUADRO
         return "parado pelo usuário"
+
+
+def conduzir(passos, ao_pausar: Callable[[], None] = lambda: None):
+    """Conduz uma corrida até o fim, esperando de verdade pelo robô."""
+    resposta = None
+    while True:
+        try:
+            pedido = passos.send(resposta)
+        except StopIteration as fim:
+            return fim.value
+        if pedido is PAUSA:
+            ao_pausar()
+            resposta = None
+        else:
+            executor, espera = pedido
+            resposta = executor.receber(espera)
 
 
 def _tamanho(t):
